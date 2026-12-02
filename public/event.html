@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Event Details — Event Ticketing</title>
+    <link rel="stylesheet" href="/css/styles.css">
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a class="brand" href="/">Event Ticketing</a>
+        <nav class="nav-links" aria-label="Main navigation">
+          <a href="/">Browse Events</a>
+          <a href="/docs">API Docs</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="container">
+      <p><a href="/">← Back to events</a></p>
+      <div id="status-area" aria-live="polite"></div>
+      <section id="event-header" class="panel"></section>
+      <section id="tiers-section" class="panel">
+        <h2>Ticket Tiers</h2>
+        <div id="tiers-list" class="tier-list"></div>
+      </section>
+
+      <section id="checkout-section" class="panel hidden" aria-label="Checkout">
+        <h2>Checkout</h2>
+        <p id="checkout-summary"></p>
+        <p>Seats held for: <span id="hold-countdown" class="countdown">10:00</span></p>
+        <form id="payment-form" class="filter-grid">
+          <div class="field">
+            <label for="card-choice">Mock card</label>
+            <select id="card-choice" name="paymentToken">
+              <option value="tok_success">Visa ending 4242 (succeeds)</option>
+              <option value="tok_declined">Test card 0002 (declined)</option>
+            </select>
+          </div>
+          <div>
+            <button id="pay-button" type="submit">Pay now</button>
+          </div>
+        </form>
+        <div id="payment-status" aria-live="polite"></div>
+      </section>
+    </main>
+
+    <script type="module" src="/js/pages/event.js"></script>
+  </body>
+</html>

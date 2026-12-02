@@ -1,9 +1,8 @@
 # API examples: Builds 1–9
 
-This guide follows the course milestones in `docs/milestones.md`. In this
-project copy, Build 3 provides `GET /health` and the Build 4 event/booking
-routes are implemented. Build 7–9 operations are a proposed contract for
-future milestones, not live endpoints yet.
+This guide follows the course milestones in `docs/milestones.md`. Builds 1–9
+are implemented, including bearer authentication, refunds, waitlists,
+expiry, and staff check-in.
 
 - OpenAPI contract: [openapi.json](./openapi.json)
 - Hoppscotch collection and local environment: [docs/hoppscotch/](./hoppscotch/)
@@ -13,9 +12,8 @@ future milestones, not live endpoints yet.
 Open [Hoppscotch](https://hoppscotch.io), import
 `docs/hoppscotch/build-1-9.collection.json` from Collections, then import
 `docs/hoppscotch/local.environment.json` from Environments and select it.
-Run the health check first, then the Build 4 requests in order. The collection
-also includes proposed Build 7–9 requests; those will return `404` until those
-milestones are implemented.
+Import the collection and environment, configure local secrets, then run the
+account setup requests before the event and booking requests.
 
 ## What each build adds
 
@@ -27,16 +25,12 @@ milestones are implemented.
 | 4 | Implemented here: event, tier, booking, mock payment, and cancellation endpoints. |
 | 5 | No new routes; the same API moves to SQLite and booking is made atomic. |
 | 6 | No new routes; frontend milestone uses mock data. |
-| 7 | Signup/login, bearer authentication, roles, and private booking lists. |
-| 8 | Refund preview, paid cancellation, waitlist, offers, and expiry behavior. |
-| 9 | Ticket QR tokens, staff check-in, and API security controls. |
+| 7 | Implemented: signup/login, bearer authentication, roles, and private booking lists. |
+| 8 | Implemented: refund preview, paid cancellation, waitlist, offers, and expiry behavior. |
+| 9 | Implemented: ticket QR tokens, staff check-in, and API security controls. |
 
-Build 4's endpoints below are implemented in this project copy and covered by
-API tests. Builds 7–9 entries are **proposed** until those milestones are
-implemented and tested. In particular, Builds 7–9 add routes inferred from
-their user stories where the build brief does not prescribe an exact path or
-payload. Treat those as the proposed contract and adjust them if your
-instructor specifies another design.
+The API contract is also available as [openapi.json](./openapi.json); regenerate
+it after route changes with `npm run export:openapi`.
 
 ## Start the server
 
@@ -84,19 +78,19 @@ static-file server; event and booking endpoints arrive in Build 4.
 
 ## Build 4: event and booking API (implemented)
 
-Start the server with `npm start`. For these examples, `org-1` and `ada` are
-sample caller IDs, not real accounts. Replace the sample event details and
-date with your own values.
+Start the server with `npm start`. First sign up for organizer and attendee
+accounts and use the returned bearer tokens for protected requests. Replace
+sample event details and dates with your own values.
 Prices are integer cents/kobo (for example, `500000` represents 5,000.00).
-Build 4 identifies callers with `x-user-id`; Build 7 replaces this with login
-and bearer tokens.
+Create organizer and attendee accounts first and pass the token as
+`Authorization: Bearer <token>` on protected calls.
 
 ### 1. Create an event
 
 ```bash
 curl -i -X POST http://localhost:3000/api/events \
   -H "Content-Type: application/json" \
-  -H "x-user-id: org-1" \
+  -H "Authorization: Bearer $ORGANIZER_TOKEN" \
   -d '{"title":"Lagos Tech Night","city":"Lagos","venue":"Your venue","startsAt":"2026-12-05T17:00:00Z"}'
 ```
 
@@ -108,7 +102,7 @@ Expected: `201 Created` with a draft event. Save its generated `id` as
 ```bash
 curl -i -X POST "http://localhost:3000/api/events/$EVENT_ID/tiers" \
   -H "Content-Type: application/json" \
-  -H "x-user-id: org-1" \
+  -H "Authorization: Bearer $ORGANIZER_TOKEN" \
   -d '{"name":"General","priceCents":500000,"capacity":100,"guestsPerUnit":1}'
 ```
 
@@ -119,7 +113,7 @@ may be omitted for a regular one-person ticket.
 
 ```bash
 curl -i -X POST "http://localhost:3000/api/events/$EVENT_ID/publish" \
-  -H "x-user-id: org-1"
+  -H "Authorization: Bearer $ORGANIZER_TOKEN"
 ```
 
 Expected: `200 OK` with status `published`. Publishing without a tier fails
@@ -129,7 +123,7 @@ To unpublish:
 
 ```bash
 curl -i -X POST "http://localhost:3000/api/events/$EVENT_ID/unpublish" \
-  -H "x-user-id: org-1"
+  -H "Authorization: Bearer $ORGANIZER_TOKEN"
 ```
 
 ### 4. Search and view events
@@ -148,7 +142,7 @@ search results include published events only.
 ```bash
 curl -i -X POST http://localhost:3000/api/bookings \
   -H "Content-Type: application/json" \
-  -H "x-user-id: ada" \
+  -H "Authorization: Bearer $ATTENDEE_TOKEN" \
   -d "{\"tierId\":\"$TIER_ID\",\"quantity\":2}"
 ```
 
@@ -159,7 +153,7 @@ Expected: `201 Created` with a pending booking. Save its `reference` as
 
 ```bash
 curl -i "http://localhost:3000/api/bookings/$REFERENCE" \
-  -H "x-user-id: ada"
+  -H "Authorization: Bearer $ATTENDEE_TOKEN"
 ```
 
 ### 7. Pay using the mock gateway
@@ -170,7 +164,7 @@ without changing the pending booking; `tok_success` marks it paid.
 ```bash
 curl -i -X POST "http://localhost:3000/api/bookings/$REFERENCE/pay" \
   -H "Content-Type: application/json" \
-  -H "x-user-id: ada" \
+  -H "Authorization: Bearer $ATTENDEE_TOKEN" \
   -d '{"paymentToken":"tok_success"}'
 ```
 
@@ -184,7 +178,7 @@ Create another booking, then cancel its reference:
 
 ```bash
 curl -i -X POST "http://localhost:3000/api/bookings/$REFERENCE/cancel" \
-  -H "x-user-id: ada"
+  -H "Authorization: Bearer $ATTENDEE_TOKEN"
 ```
 
 Expected: `200 OK` with status `cancelled`; the reserved units are released.
@@ -200,7 +194,18 @@ one success and `SOLD_OUT` for the rest.
 Build 6 adds a frontend using mock data and does not add API endpoints. Do not
 assume its screens are connected to the live API yet.
 
-## Build 7: accounts and bearer authentication (planned)
+## Build 7: accounts and bearer authentication
+
+The server requires two distinct signing secrets. In PowerShell, set them
+before `npm start` using random values (do not reuse them):
+
+```powershell
+$env:AUTH_TOKEN_SECRET = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+$env:TICKET_TOKEN_SECRET = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+```
+
+Sign up, then copy `token` from each response into `$ORGANIZER_TOKEN` and
+`$ATTENDEE_TOKEN` for the event and booking calls above:
 
 Signup and login use JSON. The examples below show an organizer account; use
 `attendee` or `staff` as appropriate for other users. Passwords must be at
@@ -227,15 +232,11 @@ curl -i http://localhost:3000/api/bookings \
 ```
 
 The second request returns only the authenticated attendee's bookings.
-Protected event/booking calls use bearer authentication from Build 7 onward;
-do not send `x-user-id` instead. A bad or expired token returns
+Protected event/booking calls use bearer authentication; a bad or expired token returns
 `401 UNAUTHENTICATED`. Wrong credentials return `401 INVALID_CREDENTIALS`;
 repeated signup email returns `409 EMAIL_TAKEN`.
 
-## Build 8: refunds, waitlists, and expiry (planned)
-
-The following paths are proposed because Build 8 defines the behaviors but
-does not specify all route names and payloads.
+## Build 8: refunds, waitlists, and expiry
 
 Preview the refund before cancelling a paid booking:
 
@@ -275,11 +276,10 @@ entry returns `409 ALREADY_ON_WAITLIST`; an expired offer returns
 `409 OFFER_EXPIRED`. Pending-booking expiry is a server maintenance job, not a
 public API request.
 
-## Build 9: ticket QR and staff check-in (planned)
+## Build 9: ticket QR and staff check-in
 
-A paid booking's ticket endpoint returns the signed QR payload. The exact
-representation is a proposed contract; the token must contain no personal
-data.
+A paid booking's ticket endpoint returns the signed QR payload. The token
+contains no personal data.
 
 ```bash
 curl -i "http://localhost:3000/api/bookings/$REFERENCE/ticket" \
@@ -301,6 +301,15 @@ first successful scan records the check-in time; simultaneous scans must allow
 exactly one success. Rate limits and security headers are server behavior,
 not separate API calls.
 
+Organizers assign registered staff accounts to an event:
+
+```bash
+curl -i -X POST "http://localhost:3000/api/events/$EVENT_ID/staff" \
+  -H "Authorization: Bearer $ORGANIZER_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d "{\"staffId\":\"$STAFF_USER_ID\"}"
+```
+
 ## Windows PowerShell when curl is unavailable
 
 Windows PowerShell users can make the same event request with its built-in
@@ -317,7 +326,7 @@ $body = @{
 Invoke-RestMethod `
   -Uri "http://localhost:3000/api/events" `
   -Method Post `
-  -Headers @{ "x-user-id" = "org-1" } `
+  -Headers @{ "Authorization" = "Bearer $ORGANIZER_TOKEN" } `
   -ContentType "application/json" `
   -Body $body
 ```

@@ -2,66 +2,49 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Event Ticketing API",
-    "version": "1.0.0",
-    "summary": "Implemented API and proposed later-build contract",
-    "description": "GET /health and the Build 4 event and booking operations are implemented. Build 5 keeps the same routes, persists data in SQLite, and reserves seats atomically. Build 7–9 operations are proposed and are not live endpoints. Build 1–2 are terminal/domain builds and Build 6 does not add routes. See api-examples.md for examples and the Build 5 guide for persistence and concurrency details."
+    "version": "0.5.0",
+    "description": "Event ticketing API for organizers, attendees, and staff.\n\nSince Build 5, data is stored in **SQLite** (`data/ticketing.db`) and survives a restart. When many people book the last seats at the same moment, a conditional SQL update atomically lets exactly enough succeed and the rest get `SOLD_OUT`.\n\n**Authentication.** Sign up or log in, then send the returned token as `Authorization: Bearer <token>`.\n\n**Money** is always a whole number of the smallest unit (kobo or cents): `500000` is 5,000.00.\n\n**Errors** always have the same shape: `{ \"error\": { \"code\": \"SOLD_OUT\", \"message\": \"...\" } }`."
   },
   "servers": [
     {
       "url": "http://localhost:3000",
-      "description": "Local development server"
+      "description": "Local server"
     }
   ],
   "tags": [
     {
-      "name": "System",
-      "description": "Build 3 server health."
+      "name": "Events",
+      "description": "Organizers create and publish events. Anyone can search published ones."
     },
     {
-      "name": "Events (Build 4)",
-      "description": "Implemented event, tier, discovery, and publication operations. Build 5 uses SQLite without changing these paths."
+      "name": "Bookings",
+      "description": "Attendees book, pay and cancel. Only the person who made a booking can see or change it."
     },
     {
-      "name": "Bookings (Build 4)",
-      "description": "Implemented booking, mock payment, and unpaid cancellation operations. Build 5 atomically reserves seats in SQLite."
-    },
-    {
-      "name": "Authentication (Build 7)",
-      "description": "Proposed account routes from the Build 7 stories."
-    },
-    {
-      "name": "Waitlist (Build 8)",
-      "description": "Proposed refund and waitlist routes from the Build 8 stories."
-    },
-    {
-      "name": "Check-in (Build 9)",
-      "description": "Proposed signed-ticket and staff check-in routes."
+      "name": "System"
     }
   ],
   "paths": {
     "/health": {
       "get": {
-        "tags": ["System"],
+        "tags": [
+          "System"
+        ],
         "summary": "Health check",
-        "operationId": "getHealth",
+        "operationId": "health",
         "security": [],
         "responses": {
           "200": {
-            "description": "Server is running.",
+            "description": "The server is up.",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["status"],
                   "properties": {
                     "status": {
-                      "type": "string",
                       "const": "ok"
                     }
                   }
-                },
-                "example": {
-                  "status": "ok"
                 }
               }
             }
@@ -70,59 +53,118 @@
       }
     },
     "/api/events": {
+      "post": {
+        "tags": [
+          "Events"
+        ],
+        "summary": "Create an event",
+        "description": "Creates a **draft** event owned by the caller. Drafts are not on the public list. (S02)",
+        "operationId": "createEvent",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewEvent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new draft event.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The input is missing or wrong. Possible codes: `VALIDATION`, `INVALID_JSON`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid bearer token is required. Possible codes: `UNAUTHENTICATED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
       "get": {
-        "tags": ["Events (Build 4)"],
+        "tags": [
+          "Events"
+        ],
         "summary": "Search published events",
-        "description": "Implemented in Build 4. Every query parameter is optional.",
+        "description": "Search, filter and sort **published** events. Every parameter is optional. (S05)",
         "operationId": "searchEvents",
         "security": [],
         "parameters": [
           {
             "name": "q",
             "in": "query",
+            "description": "Text in the title or venue, ignoring case.",
             "schema": {
               "type": "string"
-            },
-            "description": "Search event title or venue, ignoring case."
+            }
           },
           {
             "name": "city",
             "in": "query",
+            "description": "Exact city, ignoring case.",
             "schema": {
               "type": "string"
             },
-            "description": "Filter by city, ignoring case."
+            "example": "lagos"
           },
           {
             "name": "from",
             "in": "query",
+            "description": "Earliest start, inclusive.",
             "schema": {
               "type": "string",
               "format": "date"
-            },
-            "description": "Inclusive earliest event date."
+            }
           },
           {
             "name": "to",
             "in": "query",
+            "description": "Latest start, inclusive. A date-only value includes the whole day.",
             "schema": {
               "type": "string",
               "format": "date"
-            },
-            "description": "Inclusive latest date; a date-only value includes that full day."
+            }
           },
           {
             "name": "maxPriceCents",
             "in": "query",
+            "description": "Cheapest tier must cost at most this. Events with no tiers are left out.",
             "schema": {
               "type": "integer",
               "minimum": 0
-            },
-            "description": "Maximum cheapest-tier price in whole cents/kobo."
+            }
           },
           {
             "name": "onlyAvailable",
             "in": "query",
+            "description": "Only events with seats left.",
             "schema": {
               "type": "boolean"
             }
@@ -132,19 +174,22 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "enum": ["date", "price", "availability"],
+              "enum": [
+                "date",
+                "price",
+                "availability"
+              ],
               "default": "date"
             }
           }
         ],
         "responses": {
           "200": {
-            "description": "Matching published event summaries.",
+            "description": "Matching events. Ties are broken by title, then id.",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["events"],
                   "properties": {
                     "events": {
                       "type": "array",
@@ -158,76 +203,46 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequest"
-          }
-        }
-      },
-      "post": {
-        "tags": ["Events (Build 4)"],
-        "summary": "Create a draft event",
-        "description": "Implemented in Build 4. Uses x-user-id until Build 7 replaces it with bearer authentication. The supplied event fields are sample data; provide your own.",
-        "operationId": "createEvent",
-        "security": [
-          {
-            "UserId": []
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/NewEvent"
-              },
-              "example": {
-                "title": "Lagos Tech Night",
-                "city": "Lagos",
-                "venue": "Your venue",
-                "startsAt": "2026-12-05T17:00:00Z"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Draft event created.",
+            "description": "The input is missing or wrong. Possible codes: `VALIDATION`, `INVALID_JSON`.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Event"
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
           }
         }
       }
     },
     "/api/events/{id}": {
-      "parameters": [
-        {
-          "$ref": "#/components/parameters/EventId"
-        }
-      ],
       "get": {
-        "tags": ["Events (Build 4)"],
-        "summary": "Get event details",
-        "description": "Implemented in Build 4. Draft access is restricted to its organizer.",
+        "tags": [
+          "Events"
+        ],
+        "summary": "View an event",
+        "description": "A published event, or your own draft. Includes each tier with its seats left.",
         "operationId": "getEvent",
         "security": [
+          {},
           {
-            "UserId": []
-          },
-          {}
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Event id",
+            "schema": {
+              "type": "string"
+            }
+          }
         ],
         "responses": {
           "200": {
-            "description": "Event and ticket tiers.",
+            "description": "The event and its tiers.",
             "content": {
               "application/json": {
                 "schema": {
@@ -236,29 +251,41 @@
               }
             }
           },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
           "404": {
-            "$ref": "#/components/responses/NotFound"
+            "description": "It does not exist (or is a draft you cannot see). Possible codes: `NOT_FOUND`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
     },
     "/api/events/{id}/tiers": {
-      "parameters": [
-        {
-          "$ref": "#/components/parameters/EventId"
-        }
-      ],
       "post": {
-        "tags": ["Events (Build 4)"],
+        "tags": [
+          "Events"
+        ],
         "summary": "Add a ticket tier",
-        "description": "Implemented in Build 4. Price is integer cents/kobo, not a decimal currency amount.",
-        "operationId": "addTicketTier",
+        "description": "Only the organizer of the event can add tiers. (S03)",
+        "operationId": "addTier",
         "security": [
           {
-            "UserId": []
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Event id",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -266,133 +293,293 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/NewTicketTier"
-              },
-              "example": {
-                "name": "General",
-                "priceCents": 500000,
-                "capacity": 100,
-                "guestsPerUnit": 1
+                "$ref": "#/components/schemas/NewTier"
               }
             }
           }
         },
         "responses": {
           "201": {
-            "description": "Tier created.",
+            "description": "The new tier, with 0 sold.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TicketTier"
+                  "$ref": "#/components/schemas/Tier"
                 }
               }
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequest"
+            "description": "The input is missing or wrong. Possible codes: `VALIDATION`, `INVALID_JSON`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "401": {
-            "$ref": "#/components/responses/Unauthorized"
+            "description": "A valid bearer token is required. Possible codes: `UNAUTHENTICATED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "403": {
-            "$ref": "#/components/responses/Forbidden"
+            "description": "You are not the owner. Possible codes: `FORBIDDEN`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
-            "$ref": "#/components/responses/NotFound"
+            "description": "It does not exist (or is a draft you cannot see). Possible codes: `NOT_FOUND`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
     },
     "/api/events/{id}/publish": {
-      "parameters": [
-        {
-          "$ref": "#/components/parameters/EventId"
-        }
-      ],
       "post": {
-        "tags": ["Events (Build 4)"],
+        "tags": [
+          "Events"
+        ],
         "summary": "Publish an event",
-        "description": "Implemented in Build 4. An event must have at least one tier.",
+        "description": "Puts the event on the public list. It needs at least one tier. (S04)",
         "operationId": "publishEvent",
         "security": [
           {
-            "UserId": []
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Event id",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Event published.",
+            "description": "The published event.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Event"
+                  "$ref": "#/components/schemas/EventDetail"
                 }
               }
             }
           },
           "401": {
-            "$ref": "#/components/responses/Unauthorized"
+            "description": "A valid bearer token is required. Possible codes: `UNAUTHENTICATED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "403": {
-            "$ref": "#/components/responses/Forbidden"
+            "description": "You are not the owner. Possible codes: `FORBIDDEN`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
-            "$ref": "#/components/responses/NotFound"
+            "description": "It does not exist (or is a draft you cannot see). Possible codes: `NOT_FOUND`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "$ref": "#/components/responses/Conflict"
+            "description": "The event has no tiers. Possible codes: `INVALID_STATE`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
     },
     "/api/events/{id}/unpublish": {
-      "parameters": [
-        {
-          "$ref": "#/components/parameters/EventId"
-        }
-      ],
       "post": {
-        "tags": ["Events (Build 4)"],
+        "tags": [
+          "Events"
+        ],
         "summary": "Unpublish an event",
-        "description": "Implemented in Build 4 to complete the S04 publish/unpublish story.",
+        "description": "Takes the event off the public list and makes it a draft again. (S04)",
         "operationId": "unpublishEvent",
         "security": [
           {
-            "UserId": []
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Event id",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Event returned to draft state.",
+            "description": "The event, now a draft.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Event"
+                  "$ref": "#/components/schemas/EventDetail"
                 }
               }
             }
           },
           "401": {
-            "$ref": "#/components/responses/Unauthorized"
+            "description": "A valid bearer token is required. Possible codes: `UNAUTHENTICATED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "403": {
-            "$ref": "#/components/responses/Forbidden"
+            "description": "You are not the owner. Possible codes: `FORBIDDEN`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
+            "description": "It does not exist (or is a draft you cannot see). Possible codes: `NOT_FOUND`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
     },
     "/api/bookings": {
+      "post": {
+        "tags": [
+          "Bookings"
+        ],
+        "summary": "Book tickets",
+        "description": "Holds seats in a tier of a published event. The booking starts as `pending`. (S06)",
+        "operationId": "book",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewBooking"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The pending booking.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Booking"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The input is missing or wrong. Possible codes: `VALIDATION`, `INVALID_JSON`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid bearer token is required. Possible codes: `UNAUTHENTICATED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "It does not exist (or is a draft you cannot see). Possible codes: `NOT_FOUND`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not enough seats left, or the event is not published. Possible codes: `SOLD_OUT`, `INVALID_STATE`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
       "get": {
-        "tags": ["Bookings (Build 4)"],
-        "summary": "List the caller's bookings",
-        "description": "Planned for Build 7. Returns only the authenticated attendee's bookings.",
-        "operationId": "listMyBookings",
+        "tags": [
+          "Bookings"
+        ],
+        "summary": "List my bookings",
+        "operationId": "listBookings",
         "security": [
           {
             "BearerAuth": []
@@ -400,12 +587,11 @@
         ],
         "responses": {
           "200": {
-            "description": "Bookings belonging to the caller.",
+            "description": "Bookings belonging to the authenticated attendee.",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["bookings"],
                   "properties": {
                     "bookings": {
                       "type": "array",
@@ -419,79 +605,44 @@
             }
           },
           "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          }
-        }
-      },
-      "post": {
-        "tags": ["Bookings (Build 4)"],
-        "summary": "Book ticket units",
-        "description": "Implemented in Build 4. Uses x-user-id until Build 7 adds login. A booking starts pending; quantity is 1–10.",
-        "operationId": "createBooking",
-        "security": [
-          {
-            "UserId": []
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/NewBooking"
-              },
-              "example": {
-                "tierId": "replace-with-tier-id",
-                "quantity": 2
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Pending booking created.",
+            "description": "A valid bearer token is required. Possible codes: `UNAUTHENTICATED`.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Booking"
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
           }
         }
       }
     },
     "/api/bookings/{reference}": {
-      "parameters": [
-        {
-          "$ref": "#/components/parameters/BookingReference"
-        }
-      ],
       "get": {
-        "tags": ["Bookings (Build 4)"],
-        "summary": "Get a booking",
-        "description": "Implemented in Build 4. From Build 7 onward, only the booking owner can read it.",
+        "tags": [
+          "Bookings"
+        ],
+        "summary": "View a booking",
         "operationId": "getBooking",
         "security": [
           {
-            "UserId": []
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "reference",
+            "in": "path",
+            "required": true,
+            "description": "Booking reference, for example `A4WMMBBT`",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Booking details.",
+            "description": "The booking.",
             "content": {
               "application/json": {
                 "schema": {
@@ -501,31 +652,60 @@
             }
           },
           "401": {
-            "$ref": "#/components/responses/Unauthorized"
+            "description": "A valid bearer token is required. Possible codes: `UNAUTHENTICATED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "403": {
-            "$ref": "#/components/responses/Forbidden"
+            "description": "You are not the owner. Possible codes: `FORBIDDEN`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
-            "$ref": "#/components/responses/NotFound"
+            "description": "It does not exist (or is a draft you cannot see). Possible codes: `NOT_FOUND`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
     },
     "/api/bookings/{reference}/pay": {
-      "parameters": [
-        {
-          "$ref": "#/components/parameters/BookingReference"
-        }
-      ],
       "post": {
-        "tags": ["Bookings (Build 4)"],
-        "summary": "Pay for a booking with the mock gateway",
-        "description": "Implemented in Build 4. Sends a payment token only; never send card data. Declines leave the booking pending.",
-        "operationId": "payForBooking",
+        "tags": [
+          "Bookings"
+        ],
+        "summary": "Pay for a booking (mock)",
+        "description": "Pays a `pending` booking with a mock payment token. No card number is ever sent. (S07)\n\n- `tok_success` pays.\n- `tok_declined` is declined: you get `402 PAYMENT_DECLINED`, the booking stays pending, and you can try again.\n\nPaying a paid or cancelled booking is refused with `INVALID_TRANSITION`, and the card is never charged twice.",
+        "operationId": "pay",
         "security": [
           {
-            "UserId": []
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "reference",
+            "in": "path",
+            "required": true,
+            "description": "Booking reference, for example `A4WMMBBT`",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -533,17 +713,17 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PaymentRequest"
-              },
-              "examples": {
-                "success": {
-                  "value": {
-                    "paymentToken": "tok_success"
-                  }
-                },
-                "declined": {
-                  "value": {
-                    "paymentToken": "tok_declined"
+                "type": "object",
+                "required": [
+                  "paymentToken"
+                ],
+                "properties": {
+                  "paymentToken": {
+                    "type": "string",
+                    "enum": [
+                      "tok_success",
+                      "tok_declined"
+                    ]
                   }
                 }
               }
@@ -552,7 +732,7 @@
         },
         "responses": {
           "200": {
-            "description": "Booking paid.",
+            "description": "The booking, now paid.",
             "content": {
               "application/json": {
                 "schema": {
@@ -562,45 +742,95 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequest"
+            "description": "The input is missing or wrong. Possible codes: `VALIDATION`, `INVALID_JSON`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "401": {
-            "$ref": "#/components/responses/Unauthorized"
+            "description": "A valid bearer token is required. Possible codes: `UNAUTHENTICATED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "402": {
-            "$ref": "#/components/responses/PaymentDeclined"
+            "description": "The mock card was declined. Possible codes: `PAYMENT_DECLINED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "403": {
-            "$ref": "#/components/responses/Forbidden"
+            "description": "You are not the owner. Possible codes: `FORBIDDEN`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
-            "$ref": "#/components/responses/NotFound"
+            "description": "It does not exist (or is a draft you cannot see). Possible codes: `NOT_FOUND`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "$ref": "#/components/responses/Conflict"
+            "description": "The booking is already paid or cancelled. Possible codes: `INVALID_TRANSITION`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
     },
     "/api/bookings/{reference}/cancel": {
-      "parameters": [
-        {
-          "$ref": "#/components/parameters/BookingReference"
-        }
-      ],
       "post": {
-        "tags": ["Bookings (Build 4)"],
-        "summary": "Cancel a booking",
-        "description": "Build 4: cancel an unpaid booking. Build 8: this operation is extended to paid bookings with the refund policy.",
-        "operationId": "cancelBooking",
+        "tags": [
+          "Bookings"
+        ],
+        "summary": "Cancel an unpaid booking",
+        "description": "Cancels a pending booking or cancels a paid booking with a policy-based refund. Seats are released once.",
+        "operationId": "cancel",
         "security": [
           {
-            "UserId": []
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "reference",
+            "in": "path",
+            "required": true,
+            "description": "Booking reference, for example `A4WMMBBT`",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Booking cancelled; Build 8 may include refund details.",
+            "description": "The booking, now cancelled.",
             "content": {
               "application/json": {
                 "schema": {
@@ -610,69 +840,102 @@
             }
           },
           "401": {
-            "$ref": "#/components/responses/Unauthorized"
+            "description": "A valid bearer token is required. Possible codes: `UNAUTHENTICATED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "403": {
-            "$ref": "#/components/responses/Forbidden"
+            "description": "You are not the owner. Possible codes: `FORBIDDEN`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
-            "$ref": "#/components/responses/NotFound"
+            "description": "It does not exist (or is a draft you cannot see). Possible codes: `NOT_FOUND`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "$ref": "#/components/responses/Conflict"
+            "description": "The booking is paid or already cancelled. Possible codes: `INVALID_STATE`, `INVALID_TRANSITION`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
     },
     "/api/auth/signup": {
       "post": {
-        "tags": ["Authentication (Build 7)"],
+        "tags": [
+          "Authentication"
+        ],
         "summary": "Create an account",
-        "description": "Proposed Build 7 route. The password must be hashed and must never be returned or logged.",
         "operationId": "signup",
         "security": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SignupRequest"
-              },
-              "example": {
-                "email": "attendee@example.test",
-                "password": "example-password-8",
-                "role": "attendee"
-              }
-            }
-          }
-        },
         "responses": {
           "201": {
-            "description": "Account created and signed token returned.",
+            "description": "Account and bearer token.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthResponse"
+                  "type": "object",
+                  "properties": {
+                    "user": {
+                      "$ref": "#/components/schemas/User"
+                    },
+                    "token": {
+                      "type": "string"
+                    }
+                  }
                 }
               }
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "409": {
-            "description": "Email already registered.",
+            "description": "The input is missing or wrong. Possible codes: `VALIDATION`, `INVALID_JSON`.",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
-                },
-                "example": {
-                  "error": {
-                    "code": "EMAIL_TAKEN",
-                    "message": "An account with this email already exists"
-                  }
                 }
+              }
+            }
+          },
+          "409": {
+            "description": "Email is already registered. Possible codes: `EMAIL_TAKEN`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Signup"
               }
             }
           }
@@ -681,49 +944,48 @@
     },
     "/api/auth/login": {
       "post": {
-        "tags": ["Authentication (Build 7)"],
+        "tags": [
+          "Authentication"
+        ],
         "summary": "Log in",
-        "description": "Proposed Build 7 route. Unknown email and wrong password use the same error code and message.",
         "operationId": "login",
         "security": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LoginRequest"
-              },
-              "example": {
-                "email": "attendee@example.test",
-                "password": "example-password-8"
-              }
-            }
-          }
-        },
         "responses": {
           "200": {
-            "description": "Signed token returned.",
+            "description": "Account and bearer token.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthResponse"
+                  "type": "object",
+                  "properties": {
+                    "user": {
+                      "$ref": "#/components/schemas/User"
+                    },
+                    "token": {
+                      "type": "string"
+                    }
+                  }
                 }
               }
             }
           },
           "401": {
-            "description": "Credentials are invalid.",
+            "description": "Credentials are invalid. Possible codes: `INVALID_CREDENTIALS`.",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
-                },
-                "example": {
-                  "error": {
-                    "code": "INVALID_CREDENTIALS",
-                    "message": "Email or password is incorrect"
-                  }
                 }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Login"
               }
             }
           }
@@ -732,9 +994,10 @@
     },
     "/api/auth/me": {
       "get": {
-        "tags": ["Authentication (Build 7)"],
-        "summary": "Get the current account",
-        "description": "Proposed Build 7 route.",
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Get current account",
         "operationId": "getCurrentUser",
         "security": [
           {
@@ -743,32 +1006,40 @@
         ],
         "responses": {
           "200": {
-            "description": "Authenticated user; never includes a password or password hash.",
+            "description": "Authenticated account.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/User"
+                  "type": "object",
+                  "properties": {
+                    "user": {
+                      "$ref": "#/components/schemas/User"
+                    }
+                  }
                 }
               }
             }
           },
           "401": {
-            "$ref": "#/components/responses/Unauthorized"
+            "description": "A valid bearer token is required. Possible codes: `UNAUTHENTICATED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
     },
     "/api/bookings/{reference}/refund-quote": {
-      "parameters": [
-        {
-          "$ref": "#/components/parameters/BookingReference"
-        }
-      ],
       "get": {
-        "tags": ["Waitlist (Build 8)"],
-        "summary": "Preview a cancellation refund",
-        "description": "Proposed Build 8 route to support showing the amount before cancellation is confirmed.",
-        "operationId": "getRefundQuote",
+        "tags": [
+          "Bookings"
+        ],
+        "summary": "Preview cancellation refund",
+        "operationId": "refundQuote",
         "security": [
           {
             "BearerAuth": []
@@ -776,88 +1047,180 @@
         ],
         "responses": {
           "200": {
-            "description": "Refund estimate in whole cents.",
+            "description": "Refund amount in whole cents.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RefundQuote"
+                  "type": "object",
+                  "properties": {
+                    "reference": {
+                      "type": "string"
+                    },
+                    "refundAmountCents": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
                 }
               }
             }
           },
           "401": {
-            "$ref": "#/components/responses/Unauthorized"
+            "description": "A valid bearer token is required. Possible codes: `UNAUTHENTICATED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
-            "$ref": "#/components/responses/NotFound"
+            "description": "It does not exist (or is a draft you cannot see). Possible codes: `NOT_FOUND`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "$ref": "#/components/responses/Conflict"
+            "description": "Event has started or booking is not paid. Possible codes: `EVENT_STARTED`, `INVALID_TRANSITION`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/bookings/{reference}/ticket": {
+      "get": {
+        "tags": [
+          "Tickets"
+        ],
+        "summary": "Get signed ticket token",
+        "operationId": "getTicketToken",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ticket token payload. Contains no personal data.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ticketToken": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid bearer token is required. Possible codes: `UNAUTHENTICATED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "It does not exist (or is a draft you cannot see). Possible codes: `NOT_FOUND`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
     },
     "/api/waitlist": {
       "post": {
-        "tags": ["Waitlist (Build 8)"],
-        "summary": "Join a tier waitlist",
-        "description": "Proposed Build 8 route; the attendee is queued FIFO for a sold-out tier.",
+        "tags": [
+          "Waitlist"
+        ],
+        "summary": "Join a sold-out tier waitlist",
         "operationId": "joinWaitlist",
         "security": [
           {
             "BearerAuth": []
           }
         ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/JoinWaitlistRequest"
-              }
-            }
-          }
-        },
         "responses": {
           "201": {
-            "description": "Waitlist entry created.",
+            "description": "Waitlist entry.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/WaitlistEntry"
+                  "type": "object"
                 }
               }
             }
           },
           "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "description": "Tier is not sold out or the user is already queued.",
+            "description": "A valid bearer token is required. Possible codes: `UNAUTHENTICATED`.",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
-                },
-                "examples": {
-                  "notSoldOut": {
-                    "value": {
-                      "error": {
-                        "code": "NOT_SOLD_OUT",
-                        "message": "The tier still has available units"
-                      }
-                    }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "It does not exist (or is a draft you cannot see). Possible codes: `NOT_FOUND`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Tier is not sold out or the user is already queued. Possible codes: `NOT_SOLD_OUT`, `ALREADY_ON_WAITLIST`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "tierId"
+                ],
+                "properties": {
+                  "tierId": {
+                    "type": "string"
                   },
-                  "alreadyQueued": {
-                    "value": {
-                      "error": {
-                        "code": "ALREADY_ON_WAITLIST",
-                        "message": "You are already on this waitlist"
-                      }
-                    }
+                  "quantity": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 10,
+                    "default": 1
                   }
                 }
               }
@@ -868,9 +1231,10 @@
     },
     "/api/waitlist/offers": {
       "get": {
-        "tags": ["Waitlist (Build 8)"],
-        "summary": "List my active waitlist offers",
-        "description": "Proposed Build 8 route.",
+        "tags": [
+          "Waitlist"
+        ],
+        "summary": "List my waitlist entries and offers",
         "operationId": "listWaitlistOffers",
         "security": [
           {
@@ -879,17 +1243,16 @@
         ],
         "responses": {
           "200": {
-            "description": "Offers for the authenticated attendee.",
+            "description": "Waitlist entries for this attendee.",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["offers"],
                   "properties": {
                     "offers": {
                       "type": "array",
                       "items": {
-                        "$ref": "#/components/schemas/WaitlistOffer"
+                        "type": "object"
                       }
                     }
                   }
@@ -898,26 +1261,24 @@
             }
           },
           "401": {
-            "$ref": "#/components/responses/Unauthorized"
+            "description": "A valid bearer token is required. Possible codes: `UNAUTHENTICATED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
     },
-    "/api/waitlist/offers/{offerId}/accept": {
-      "parameters": [
-        {
-          "name": "offerId",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string"
-          }
-        }
-      ],
+    "/api/waitlist/offers/{id}/accept": {
       "post": {
-        "tags": ["Waitlist (Build 8)"],
+        "tags": [
+          "Waitlist"
+        ],
         "summary": "Accept a waitlist offer",
-        "description": "Proposed Build 8 route. An expired offer returns OFFER_EXPIRED and the seat is offered to the next person.",
         "operationId": "acceptWaitlistOffer",
         "security": [
           {
@@ -926,7 +1287,7 @@
         ],
         "responses": {
           "201": {
-            "description": "Booking created from the held offer.",
+            "description": "New pending booking created from the held seats.",
             "content": {
               "application/json": {
                 "schema": {
@@ -936,22 +1297,105 @@
             }
           },
           "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "description": "Offer is expired or cannot be accepted.",
+            "description": "A valid bearer token is required. Possible codes: `UNAUTHENTICATED`.",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
-                },
-                "example": {
-                  "error": {
-                    "code": "OFFER_EXPIRED",
-                    "message": "This waitlist offer has expired"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "It does not exist (or is a draft you cannot see). Possible codes: `NOT_FOUND`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The offer has expired. Possible codes: `OFFER_EXPIRED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/events/{id}/staff": {
+      "post": {
+        "tags": [
+          "Events"
+        ],
+        "summary": "Assign staff to an event",
+        "operationId": "assignStaff",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Event staff assignment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid bearer token is required. Possible codes: `UNAUTHENTICATED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "You are not the owner. Possible codes: `FORBIDDEN`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "It does not exist (or is a draft you cannot see). Possible codes: `NOT_FOUND`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "staffId"
+                ],
+                "properties": {
+                  "staffId": {
+                    "type": "string",
+                    "description": "ID of an account with the staff role."
                   }
                 }
               }
@@ -960,119 +1404,89 @@
         }
       }
     },
-    "/api/bookings/{reference}/ticket": {
-      "parameters": [
-        {
-          "$ref": "#/components/parameters/BookingReference"
-        }
-      ],
-      "get": {
-        "tags": ["Check-in (Build 9)"],
-        "summary": "Get a paid booking's signed QR token",
-        "description": "Proposed Build 9 route. The signed payload contains no name, email, or other personal data.",
-        "operationId": "getTicketToken",
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Signed QR token for the paid booking.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TicketToken"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          }
-        }
-      }
-    },
     "/api/checkin": {
       "post": {
-        "tags": ["Check-in (Build 9)"],
+        "tags": [
+          "Check-in"
+        ],
         "summary": "Check in a ticket",
-        "description": "Proposed Build 9 route. Staff only. Verification and marking checked_in must be atomic so concurrent scans admit only one request.",
         "operationId": "checkInTicket",
         "security": [
           {
             "BearerAuth": []
           }
         ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CheckinRequest"
-              },
-              "example": {
-                "eventId": "replace-with-event-id",
-                "ticketToken": "signed-opaque-ticket-token"
-              }
-            }
-          }
-        },
         "responses": {
           "200": {
-            "description": "Ticket admitted and check-in time recorded.",
+            "description": "Booking marked checked in.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CheckinResult"
+                  "$ref": "#/components/schemas/Booking"
                 }
               }
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "description": "Invalid, already used, cancelled, refunded, or wrong-event ticket.",
+            "description": "Ticket is invalid or for another event. Possible codes: `INVALID_TICKET`.",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
-                },
-                "examples": {
-                  "invalid": {
-                    "value": {
-                      "error": {
-                        "code": "INVALID_TICKET",
-                        "message": "Ticket token is invalid"
-                      }
-                    }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid bearer token is required. Possible codes: `UNAUTHENTICATED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "You are not the owner. Possible codes: `FORBIDDEN`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ticket has already been checked in. Possible codes: `DUPLICATE_CHECKIN`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded."
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "eventId",
+                  "ticketToken"
+                ],
+                "properties": {
+                  "eventId": {
+                    "type": "string"
                   },
-                  "duplicate": {
-                    "value": {
-                      "error": {
-                        "code": "ALREADY_CHECKED_IN",
-                        "message": "Ticket was already checked in"
-                      }
-                    }
+                  "ticketToken": {
+                    "type": "string"
                   }
                 }
               }
@@ -1084,149 +1498,34 @@
   },
   "components": {
     "securitySchemes": {
-      "UserId": {
-        "type": "apiKey",
-        "in": "header",
-        "name": "x-user-id",
-        "description": "Temporary Build 4 identity header. Replaced by BearerAuth in Build 7."
-      },
       "BearerAuth": {
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "JWT",
-        "description": "Signed expiring token introduced in Build 7."
-      }
-    },
-    "parameters": {
-      "EventId": {
-        "name": "id",
-        "in": "path",
-        "required": true,
-        "schema": {
-          "type": "string"
-        }
-      },
-      "BookingReference": {
-        "name": "reference",
-        "in": "path",
-        "required": true,
-        "schema": {
-          "type": "string"
-        }
-      }
-    },
-    "responses": {
-      "BadRequest": {
-        "description": "Invalid input or malformed JSON.",
-        "content": {
-          "application/json": {
-            "schema": {
-              "$ref": "#/components/schemas/Error"
-            },
-            "example": {
-              "error": {
-                "code": "VALIDATION",
-                "message": "Request field is invalid"
-              }
-            }
-          }
-        }
-      },
-      "Unauthorized": {
-        "description": "Identity is missing, invalid, or expired.",
-        "content": {
-          "application/json": {
-            "schema": {
-              "$ref": "#/components/schemas/Error"
-            },
-            "example": {
-              "error": {
-                "code": "UNAUTHENTICATED",
-                "message": "Authentication is required"
-              }
-            }
-          }
-        }
-      },
-      "Forbidden": {
-        "description": "Caller does not own the resource or lacks the required role.",
-        "content": {
-          "application/json": {
-            "schema": {
-              "$ref": "#/components/schemas/Error"
-            },
-            "example": {
-              "error": {
-                "code": "FORBIDDEN",
-                "message": "You are not allowed to perform this action"
-              }
-            }
-          }
-        }
-      },
-      "NotFound": {
-        "description": "The requested resource does not exist.",
-        "content": {
-          "application/json": {
-            "schema": {
-              "$ref": "#/components/schemas/Error"
-            },
-            "example": {
-              "error": {
-                "code": "NOT_FOUND",
-                "message": "Resource not found"
-              }
-            }
-          }
-        }
-      },
-      "Conflict": {
-        "description": "Current state, capacity, or transition does not allow this operation.",
-        "content": {
-          "application/json": {
-            "schema": {
-              "$ref": "#/components/schemas/Error"
-            },
-            "example": {
-              "error": {
-                "code": "SOLD_OUT",
-                "message": "No ticket units are available"
-              }
-            }
-          }
-        }
-      },
-      "PaymentDeclined": {
-        "description": "The mock payment was declined; booking remains pending.",
-        "content": {
-          "application/json": {
-            "schema": {
-              "$ref": "#/components/schemas/Error"
-            },
-            "example": {
-              "error": {
-                "code": "PAYMENT_DECLINED",
-                "message": "Payment was declined"
-              }
-            }
-          }
-        }
+        "description": "Signed HS256 access token returned by signup or login."
       }
     },
     "schemas": {
       "Error": {
         "type": "object",
-        "required": ["error"],
+        "required": [
+          "error"
+        ],
         "properties": {
           "error": {
             "type": "object",
-            "required": ["code", "message"],
+            "required": [
+              "code",
+              "message"
+            ],
             "properties": {
               "code": {
-                "type": "string"
+                "type": "string",
+                "example": "SOLD_OUT"
               },
               "message": {
-                "type": "string"
+                "type": "string",
+                "example": "Only 1 ticket(s) left in General"
               }
             }
           }
@@ -1234,66 +1533,28 @@
       },
       "NewEvent": {
         "type": "object",
-        "required": ["title", "city", "startsAt"],
+        "required": [
+          "title",
+          "city",
+          "startsAt"
+        ],
         "properties": {
           "title": {
             "type": "string",
-            "minLength": 1
+            "example": "Lagos Tech Meetup"
           },
           "city": {
             "type": "string",
-            "minLength": 1
+            "example": "Lagos"
           },
           "venue": {
             "type": "string",
-            "default": ""
+            "example": "Landmark Centre"
           },
           "startsAt": {
             "type": "string",
-            "format": "date-time"
-          },
-          "hallCapacity": {
-            "type": "integer",
-            "minimum": 1
-          }
-        }
-      },
-      "Event": {
-        "type": "object",
-        "required": ["id", "organizerId", "title", "city", "venue", "startsAt", "status"],
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "organizerId": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          },
-          "city": {
-            "type": "string"
-          },
-          "venue": {
-            "type": "string"
-          },
-          "startsAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "hallCapacity": {
-            "type": "integer",
-            "minimum": 1
-          },
-          "status": {
-            "type": "string",
-            "enum": ["draft", "published"]
-          },
-          "tierIds": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
+            "format": "date-time",
+            "example": "2026-12-05T17:00:00Z"
           }
         }
       },
@@ -1318,67 +1579,74 @@
           },
           "status": {
             "type": "string",
-            "const": "published"
-          },
-          "hallCapacity": {
-            "type": "integer"
+            "enum": [
+              "draft",
+              "published"
+            ]
           },
           "tierCount": {
             "type": "integer"
           },
           "minPriceCents": {
-            "type": ["integer", "null"]
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Price of the cheapest tier, or null with no tiers."
           },
           "seatsLeft": {
-            "type": "integer"
+            "type": "integer",
+            "description": "Seats left across all tiers."
           }
         }
       },
       "EventDetail": {
         "allOf": [
           {
-            "$ref": "#/components/schemas/Event"
+            "$ref": "#/components/schemas/EventSummary"
           },
           {
             "type": "object",
             "properties": {
+              "organizerId": {
+                "type": "string"
+              },
               "tiers": {
                 "type": "array",
                 "items": {
-                  "$ref": "#/components/schemas/TicketTier"
+                  "$ref": "#/components/schemas/Tier"
                 }
               }
             }
           }
         ]
       },
-      "NewTicketTier": {
+      "NewTier": {
         "type": "object",
-        "required": ["name", "priceCents", "capacity"],
+        "required": [
+          "name",
+          "priceCents",
+          "capacity"
+        ],
         "properties": {
           "name": {
             "type": "string",
-            "minLength": 1
+            "example": "General"
           },
           "priceCents": {
             "type": "integer",
             "minimum": 0,
-            "description": "Whole cents/kobo."
+            "example": 500000
           },
           "capacity": {
             "type": "integer",
-            "minimum": 1
-          },
-          "guestsPerUnit": {
-            "type": "integer",
             "minimum": 1,
-            "default": 1
+            "example": 100
           }
         }
       },
-      "TicketTier": {
+      "Tier": {
         "type": "object",
-        "required": ["id", "eventId", "name", "priceCents", "capacity", "sold", "guestsPerUnit"],
         "properties": {
           "id": {
             "type": "string"
@@ -1390,20 +1658,13 @@
             "type": "string"
           },
           "priceCents": {
-            "type": "integer",
-            "minimum": 0
+            "type": "integer"
           },
           "capacity": {
-            "type": "integer",
-            "minimum": 1
+            "type": "integer"
           },
           "sold": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "guestsPerUnit": {
-            "type": "integer",
-            "minimum": 1
+            "type": "integer"
           },
           "seatsLeft": {
             "type": "integer"
@@ -1412,7 +1673,10 @@
       },
       "NewBooking": {
         "type": "object",
-        "required": ["tierId", "quantity"],
+        "required": [
+          "tierId",
+          "quantity"
+        ],
         "properties": {
           "tierId": {
             "type": "string"
@@ -1420,57 +1684,81 @@
           "quantity": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 10
+            "maximum": 10,
+            "example": 2
           }
         }
       },
       "Booking": {
         "type": "object",
-        "required": ["id", "reference", "userId", "tierId", "quantity", "amountCents", "status", "createdAt"],
         "properties": {
-          "id": {
-            "type": "string"
-          },
           "reference": {
-            "type": "string"
+            "type": "string",
+            "example": "A4WMMBBT"
           },
-          "userId": {
+          "eventId": {
             "type": "string"
           },
           "tierId": {
             "type": "string"
           },
           "quantity": {
-            "type": "integer",
-            "minimum": 1
+            "type": "integer"
           },
           "amountCents": {
             "type": "integer",
-            "minimum": 0
+            "description": "Tier price times quantity."
           },
           "status": {
             "type": "string",
-            "enum": ["pending", "paid", "cancelled", "refunded", "checked_in"]
+            "enum": [
+              "pending",
+              "paid",
+              "cancelled",
+              "refunded",
+              "checked_in"
+            ]
           },
           "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "paidAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "cancelledAt": {
             "type": "string",
             "format": "date-time"
           }
         }
       },
-      "PaymentRequest": {
+      "User": {
         "type": "object",
-        "required": ["paymentToken"],
         "properties": {
-          "paymentToken": {
+          "id": {
+            "type": "string"
+          },
+          "email": {
             "type": "string",
-            "enum": ["tok_success", "tok_declined"]
+            "format": "email"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "attendee",
+              "organizer",
+              "staff"
+            ]
           }
         }
       },
-      "SignupRequest": {
+      "Signup": {
         "type": "object",
-        "required": ["email", "password", "role"],
+        "required": [
+          "email",
+          "password"
+        ],
         "properties": {
           "email": {
             "type": "string",
@@ -1483,13 +1771,21 @@
           },
           "role": {
             "type": "string",
-            "enum": ["attendee", "organizer", "staff"]
+            "enum": [
+              "attendee",
+              "organizer",
+              "staff"
+            ],
+            "default": "attendee"
           }
         }
       },
-      "LoginRequest": {
+      "Login": {
         "type": "object",
-        "required": ["email", "password"],
+        "required": [
+          "email",
+          "password"
+        ],
         "properties": {
           "email": {
             "type": "string",
@@ -1498,143 +1794,6 @@
           "password": {
             "type": "string",
             "writeOnly": true
-          }
-        }
-      },
-      "AuthResponse": {
-        "type": "object",
-        "required": ["token", "user"],
-        "properties": {
-          "token": {
-            "type": "string"
-          },
-          "user": {
-            "$ref": "#/components/schemas/User"
-          }
-        }
-      },
-      "User": {
-        "type": "object",
-        "required": ["id", "email", "role"],
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "email": {
-            "type": "string",
-            "format": "email"
-          },
-          "role": {
-            "type": "string",
-            "enum": ["attendee", "organizer", "staff"]
-          }
-        }
-      },
-      "RefundQuote": {
-        "type": "object",
-        "required": ["bookingReference", "amountCents", "percentage"],
-        "properties": {
-          "bookingReference": {
-            "type": "string"
-          },
-          "amountCents": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "percentage": {
-            "type": "integer",
-            "enum": [0, 50, 100]
-          }
-        }
-      },
-      "JoinWaitlistRequest": {
-        "type": "object",
-        "required": ["tierId", "quantity"],
-        "properties": {
-          "tierId": {
-            "type": "string"
-          },
-          "quantity": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 10
-          }
-        }
-      },
-      "WaitlistEntry": {
-        "type": "object",
-        "required": ["id", "tierId", "quantity", "createdAt"],
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "tierId": {
-            "type": "string"
-          },
-          "quantity": {
-            "type": "integer"
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
-          }
-        }
-      },
-      "WaitlistOffer": {
-        "type": "object",
-        "required": ["id", "tierId", "quantity", "expiresAt"],
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "tierId": {
-            "type": "string"
-          },
-          "quantity": {
-            "type": "integer"
-          },
-          "expiresAt": {
-            "type": "string",
-            "format": "date-time"
-          }
-        }
-      },
-      "TicketToken": {
-        "type": "object",
-        "required": ["ticketToken"],
-        "properties": {
-          "ticketToken": {
-            "type": "string",
-            "description": "Signed opaque token; no personally identifying data."
-          }
-        }
-      },
-      "CheckinRequest": {
-        "type": "object",
-        "required": ["eventId", "ticketToken"],
-        "properties": {
-          "eventId": {
-            "type": "string"
-          },
-          "ticketToken": {
-            "type": "string"
-          }
-        }
-      },
-      "CheckinResult": {
-        "type": "object",
-        "required": ["status", "reference", "checkedInAt"],
-        "properties": {
-          "status": {
-            "type": "string",
-            "const": "checked_in"
-          },
-          "reference": {
-            "type": "string"
-          },
-          "checkedInAt": {
-            "type": "string",
-            "format": "date-time"
           }
         }
       }

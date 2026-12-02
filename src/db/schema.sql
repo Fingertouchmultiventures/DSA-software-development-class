@@ -3,6 +3,7 @@ CREATE TABLE IF NOT EXISTS users (
   name       TEXT,
   email      TEXT UNIQUE,
   role       TEXT CHECK (role IN ('organizer', 'attendee', 'staff')),
+  password_hash TEXT,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 
@@ -55,9 +56,36 @@ CREATE TABLE IF NOT EXISTS bookings (
     status IN ('pending', 'paid', 'cancelled', 'refunded', 'checked_in')
   ),
   created_at   TEXT NOT NULL,
+  paid_at      TEXT,
+  expires_at   TEXT,
+  cancelled_at TEXT,
+  expired_at   TEXT,
+  refund_amount_cents INTEGER CHECK (
+    refund_amount_cents IS NULL
+    OR (typeof(refund_amount_cents) = 'integer' AND refund_amount_cents >= 0)
+  ),
+  checked_in_at TEXT,
   FOREIGN KEY (tier_id, event_id) REFERENCES ticket_tiers (id, event_id)
 );
 
+CREATE TABLE IF NOT EXISTS waitlist_entries (
+  id         TEXT PRIMARY KEY,
+  user_id    TEXT NOT NULL REFERENCES users (id),
+  tier_id    TEXT NOT NULL REFERENCES ticket_tiers (id),
+  quantity   INTEGER NOT NULL CHECK (typeof(quantity) = 'integer' AND quantity BETWEEN 1 AND 10),
+  status     TEXT NOT NULL CHECK (status IN ('waiting', 'offered', 'accepted', 'expired')),
+  created_at TEXT NOT NULL,
+  offered_until TEXT
+);
+
+CREATE TABLE IF NOT EXISTS event_staff (
+  event_id TEXT NOT NULL REFERENCES events (id) ON DELETE CASCADE,
+  user_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  PRIMARY KEY (event_id, user_id)
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS waitlist_active_user_tier
+  ON waitlist_entries (user_id, tier_id) WHERE status IN ('waiting', 'offered');
 CREATE INDEX IF NOT EXISTS ticket_tiers_event_id ON ticket_tiers (event_id);
 CREATE INDEX IF NOT EXISTS bookings_tier_id ON bookings (tier_id);
 CREATE INDEX IF NOT EXISTS bookings_user_id ON bookings (user_id);

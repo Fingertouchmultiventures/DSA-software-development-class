@@ -116,11 +116,10 @@ layer and exercises the domain directly.
 
 ## Build 3: Data model
 
-The SQLite schema introduced in Build 5 enforces the user, event, ticket-tier,
-and booking relationships. Until Build 7 adds signup, user IDs from the
-`x-user-id` header are inserted as minimal user rows; authentication and
-organizer profiles are not implemented. The Build 1 demo continues to use its
-in-memory `Map` store.
+The SQLite schema enforces the user, event, ticket-tier, booking, and waitlist
+relationships. Build 7 adds stored password hashes, role-bearing bearer
+tokens, and ownership checks. The Build 1 demo continues to use its in-memory
+`Map` store.
 
 ```mermaid
 erDiagram
@@ -216,8 +215,7 @@ booking refers to one tier.
 ### Organizer ER diagram
 
 An organizer profile belongs to one user and can organize multiple events.
-This is a planned relationship; the current event record only stores an
-`organizerId` string.
+The current event record stores an `organizerId` foreign key to the user.
 
 ```mermaid
 erDiagram

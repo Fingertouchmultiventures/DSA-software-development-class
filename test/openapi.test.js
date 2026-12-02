@@ -8,6 +8,9 @@ const specification = JSON.parse(
 
 const implementedOperations = [
   ['get', '/health'],
+  ['post', '/api/auth/signup'],
+  ['post', '/api/auth/login'],
+  ['get', '/api/auth/me'],
   ['get', '/api/events'],
   ['post', '/api/events'],
   ['get', '/api/events/{id}'],
@@ -18,6 +21,14 @@ const implementedOperations = [
   ['get', '/api/bookings/{reference}'],
   ['post', '/api/bookings/{reference}/pay'],
   ['post', '/api/bookings/{reference}/cancel'],
+  ['get', '/api/bookings'],
+  ['get', '/api/bookings/{reference}/refund-quote'],
+  ['get', '/api/bookings/{reference}/ticket'],
+  ['post', '/api/waitlist'],
+  ['get', '/api/waitlist/offers'],
+  ['post', '/api/waitlist/offers/{id}/accept'],
+  ['post', '/api/events/{id}/staff'],
+  ['post', '/api/checkin'],
 ];
 
 function assertReferencesResolve(value, path = '$') {
@@ -71,14 +82,9 @@ describe('OpenAPI contract', () => {
     assert.match(specification.info.description, /Build 5.*SQLite.*atomically/s);
   });
 
-  it('labels proposed operations as not implemented', () => {
-    for (const [path, methods] of Object.entries(specification.paths)) {
-      for (const [method, operation] of Object.entries(methods)) {
-        if (!['get', 'post', 'put', 'patch', 'delete'].includes(method)) continue;
-        if (/\(Build [789]\)/.test(operation.tags?.[0] ?? '')) {
-          assert.match(operation.description ?? '', /proposed/i, `${method} ${path}`);
-        }
-      }
-    }
+  it('documents bearer authentication and has no legacy identity header', () => {
+    assert.equal(specification.components.securitySchemes.BearerAuth.scheme, 'bearer');
+    assert.equal(specification.components.securitySchemes.UserId, undefined);
+    assert.doesNotMatch(JSON.stringify(specification), /x-user-id|proposed/i);
   });
 });

@@ -1,21 +1,22 @@
 import { assertTransition } from '../domain/bookingStateMachine.js';
 import { DomainError } from '../domain/errors.js';
 import { requireRecord } from '../domain/validation.js';
+import { calculateRefund } from '../domain/refundPolicy.js';
 
 function requireUserId(userId) {
   if (typeof userId !== 'string' || userId.trim() === '') {
-    throw new DomainError('UNAUTHENTICATED', 'x-user-id header is required');
+    throw new DomainError('UNAUTHENTICATED', 'Authenticated user is required');
   }
   return userId.trim();
 }
 
 function requireOwner(booking, userId) {
   if (booking.userId !== userId) {
-    throw new DomainError('FORBIDDEN', 'You do not own this booking');
+    throw new DomainError('NOT_FOUND', 'Booking not found');
   }
 }
 
-export function createBookingService(repository, paymentGateway) {
+export function createBookingService(repository, paymentGateway, { now = () => new Date(), waitlistService } = {}) {
   return {
     async book(userId, details) {
       userId = requireUserId(userId);
@@ -48,6 +49,12 @@ export function createBookingService(repository, paymentGateway) {
       const booking = await repository.getBooking(reference);
       if (!booking) throw new DomainError('NOT_FOUND', 'Booking not found');
       requireOwner(booking, userId);
+      if (booking.status !== 'paid' && (
+        booking.expiredAt
+        || (booking.status === 'pending' && booking.expiresAt && Date.parse(booking.expiresAt) <= now().getTime())
+      )) {
+        throw new DomainError('BOOKING_EXPIRED', 'The booking hold has expired');
+      }
       assertTransition(booking.status, 'paid');
 
       requireRecord(details, 'Payment details');
@@ -58,7 +65,23 @@ export function createBookingService(repository, paymentGateway) {
       if (!result.success) {
         throw new DomainError('PAYMENT_DECLINED', 'Payment was declined');
       }
-      return repository.updateBookingStatus(reference, 'paid');
+      return repository.markBookingPaid(reference, now().toISOString());
+    },
+
+    async refundQuote(userId, reference) {
+      userId = requireUserId(userId);
+      const booking = await repository.getBooking(reference);
+      if (!booking) throw new DomainError('NOT_FOUND', 'Booking not found');
+      requireOwner(booking, userId);
+      if (booking.status !== 'paid') {
+        throw new DomainError('INVALID_TRANSITION', 'Only paid bookings can be cancelled for a refund');
+      }
+      const event = await repository.getEvent(booking.eventId);
+      return { reference, refundAmountCents: calculateRefund({
+        amountCents: booking.amountCents,
+        startsAt: event.startsAt,
+        now: now(),
+      }) };
     },
 
     async cancel(userId, reference) {
@@ -66,10 +89,28 @@ export function createBookingService(repository, paymentGateway) {
       const booking = await repository.getBooking(reference);
       if (!booking) throw new DomainError('NOT_FOUND', 'Booking not found');
       requireOwner(booking, userId);
-      if (booking.status !== 'pending') {
-        throw new DomainError('INVALID_STATE', 'Only unpaid bookings can be cancelled in this build');
+      if (!['pending', 'paid'].includes(booking.status)) {
+        throw new DomainError('INVALID_TRANSITION', 'Booking cannot be cancelled again');
       }
-      return repository.cancelBooking(reference);
+      let refundAmountCents = 0;
+      if (booking.status === 'paid') {
+        const event = await repository.getEvent(booking.eventId);
+        refundAmountCents = calculateRefund({
+          amountCents: booking.amountCents,
+          startsAt: event.startsAt,
+          now: now(),
+        });
+      }
+      const cancelled = await repository.cancelBookingWithRefund(
+        reference,
+        refundAmountCents,
+        now().toISOString(),
+      );
+      if (booking.status === 'paid') {
+        await paymentGateway.refund({ reference, amountCents: refundAmountCents });
+      }
+      if (waitlistService) await waitlistService.offerFreedSeats(booking.tierId);
+      return cancelled;
     },
   };
 }

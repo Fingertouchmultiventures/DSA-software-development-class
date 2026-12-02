@@ -22,8 +22,165 @@
           "headers": [],
           "preRequestScript": "",
           "testScript": "",
-          "auth": { "authType": "none", "authActive": true },
-          "body": { "contentType": null, "body": null }
+          "auth": {
+            "authType": "none",
+            "authActive": true
+          },
+          "body": {
+            "contentType": null,
+            "body": null
+          }
+        }
+      ]
+    },
+    {
+      "v": 2,
+      "name": "Build 7 — Live authentication and roles",
+      "folders": [],
+      "requests": [
+        {
+          "v": "1",
+          "name": "Sign up organizer",
+          "method": "POST",
+          "endpoint": "<<baseUrl>>/api/auth/signup",
+          "params": [],
+          "headers": [
+            {
+              "key": "content-type",
+              "value": "application/json",
+              "active": true
+            }
+          ],
+          "preRequestScript": "",
+          "testScript": "pw.test(\"Account created\", () => { pw.expect(pw.response.status).toBe(201); });\npw.env.set(\"organizerToken\", pw.response.body.token);\n",
+          "auth": {
+            "authType": "none",
+            "authActive": true
+          },
+          "body": {
+            "contentType": "application/json",
+            "body": "{\n  \"email\": \"organizer@example.test\",\n  \"password\": \"example-password-8\",\n  \"role\": \"organizer\"\n}"
+          }
+        },
+        {
+          "v": "1",
+          "name": "Sign up staff",
+          "method": "POST",
+          "endpoint": "<<baseUrl>>/api/auth/signup",
+          "params": [],
+          "headers": [
+            {
+              "key": "content-type",
+              "value": "application/json",
+              "active": true
+            }
+          ],
+          "preRequestScript": "",
+          "testScript": "pw.test(\"Account created\", () => { pw.expect(pw.response.status).toBe(201); });\npw.env.set(\"staffToken\", pw.response.body.token);\npw.env.set(\"staffId\", pw.response.body.user.id);\n",
+          "auth": {
+            "authType": "none",
+            "authActive": true
+          },
+          "body": {
+            "contentType": "application/json",
+            "body": "{\n  \"email\": \"staff@example.test\",\n  \"password\": \"example-password-8\",\n  \"role\": \"staff\"\n}"
+          }
+        },
+        {
+          "v": "1",
+          "name": "Sign up attendee",
+          "method": "POST",
+          "endpoint": "<<baseUrl>>/api/auth/signup",
+          "params": [],
+          "headers": [
+            {
+              "key": "content-type",
+              "value": "application/json",
+              "active": true
+            }
+          ],
+          "preRequestScript": "",
+          "testScript": "pw.test(\"Account created\", () => { pw.expect(pw.response.status).toBe(201); });\npw.env.set(\"attendeeToken\", pw.response.body.token);\n",
+          "auth": {
+            "authType": "none",
+            "authActive": true
+          },
+          "body": {
+            "contentType": "application/json",
+            "body": "{\n  \"email\": \"attendee@example.test\",\n  \"password\": \"example-password-8\",\n  \"role\": \"attendee\"\n}"
+          }
+        },
+        {
+          "v": "1",
+          "name": "Log in attendee",
+          "method": "POST",
+          "endpoint": "<<baseUrl>>/api/auth/login",
+          "params": [],
+          "headers": [
+            {
+              "key": "content-type",
+              "value": "application/json",
+              "active": true
+            }
+          ],
+          "preRequestScript": "",
+          "testScript": "pw.env.set(\"accessToken\", pw.response.body.token);\npw.env.set(\"attendeeToken\", pw.response.body.token);\n",
+          "auth": {
+            "authType": "none",
+            "authActive": true
+          },
+          "body": {
+            "contentType": "application/json",
+            "body": "{\n  \"email\": \"attendee@example.test\",\n  \"password\": \"example-password-8\"\n}"
+          }
+        },
+        {
+          "v": "1",
+          "name": "Get current user",
+          "method": "GET",
+          "endpoint": "<<baseUrl>>/api/auth/me",
+          "params": [],
+          "headers": [
+            {
+              "key": "Authorization",
+              "value": "Bearer <<accessToken>>",
+              "active": true
+            }
+          ],
+          "preRequestScript": "",
+          "testScript": "",
+          "auth": {
+            "authType": "none",
+            "authActive": true
+          },
+          "body": {
+            "contentType": null,
+            "body": null
+          }
+        },
+        {
+          "v": "1",
+          "name": "List my bookings",
+          "method": "GET",
+          "endpoint": "<<baseUrl>>/api/bookings",
+          "params": [],
+          "headers": [
+            {
+              "key": "Authorization",
+              "value": "Bearer <<attendeeToken>>",
+              "active": true
+            }
+          ],
+          "preRequestScript": "",
+          "testScript": "",
+          "auth": {
+            "authType": "none",
+            "authActive": true
+          },
+          "body": {
+            "contentType": null,
+            "body": null
+          }
         }
       ]
     },
@@ -39,12 +196,23 @@
           "endpoint": "<<baseUrl>>/api/events",
           "params": [],
           "headers": [
-            { "key": "content-type", "value": "application/json", "active": true },
-            { "key": "x-user-id", "value": "<<organizerId>>", "active": true }
+            {
+              "key": "content-type",
+              "value": "application/json",
+              "active": true
+            },
+            {
+              "key": "Authorization",
+              "value": "Bearer <<organizerToken>>",
+              "active": true
+            }
           ],
           "preRequestScript": "",
           "testScript": "pw.test(\"Created event\", () => { pw.expect(pw.response.status).toBe(201); });\npw.env.set(\"eventId\", pw.response.body.id);\n",
-          "auth": { "authType": "none", "authActive": true },
+          "auth": {
+            "authType": "none",
+            "authActive": true
+          },
           "body": {
             "contentType": "application/json",
             "body": "{\n  \"title\": \"Lagos Tech Night\",\n  \"city\": \"Lagos\",\n  \"venue\": \"Your venue\",\n  \"startsAt\": \"2026-12-05T17:00:00Z\"\n}"
@@ -57,12 +225,23 @@
           "endpoint": "<<baseUrl>>/api/events/<<eventId>>/tiers",
           "params": [],
           "headers": [
-            { "key": "content-type", "value": "application/json", "active": true },
-            { "key": "x-user-id", "value": "<<organizerId>>", "active": true }
+            {
+              "key": "content-type",
+              "value": "application/json",
+              "active": true
+            },
+            {
+              "key": "Authorization",
+              "value": "Bearer <<organizerToken>>",
+              "active": true
+            }
           ],
           "preRequestScript": "",
           "testScript": "pw.test(\"Created tier\", () => { pw.expect(pw.response.status).toBe(201); });\npw.env.set(\"tierId\", pw.response.body.id);\n",
-          "auth": { "authType": "none", "authActive": true },
+          "auth": {
+            "authType": "none",
+            "authActive": true
+          },
           "body": {
             "contentType": "application/json",
             "body": "{\n  \"name\": \"General\",\n  \"priceCents\": 500000,\n  \"capacity\": 100,\n  \"guestsPerUnit\": 1\n}"
@@ -75,12 +254,22 @@
           "endpoint": "<<baseUrl>>/api/events/<<eventId>>/publish",
           "params": [],
           "headers": [
-            { "key": "x-user-id", "value": "<<organizerId>>", "active": true }
+            {
+              "key": "Authorization",
+              "value": "Bearer <<organizerToken>>",
+              "active": true
+            }
           ],
           "preRequestScript": "",
           "testScript": "",
-          "auth": { "authType": "none", "authActive": true },
-          "body": { "contentType": null, "body": null }
+          "auth": {
+            "authType": "none",
+            "authActive": true
+          },
+          "body": {
+            "contentType": null,
+            "body": null
+          }
         },
         {
           "v": "1",
@@ -89,12 +278,22 @@
           "endpoint": "<<baseUrl>>/api/events/<<eventId>>/unpublish",
           "params": [],
           "headers": [
-            { "key": "x-user-id", "value": "<<organizerId>>", "active": true }
+            {
+              "key": "Authorization",
+              "value": "Bearer <<organizerToken>>",
+              "active": true
+            }
           ],
           "preRequestScript": "",
           "testScript": "",
-          "auth": { "authType": "none", "authActive": true },
-          "body": { "contentType": null, "body": null }
+          "auth": {
+            "authType": "none",
+            "authActive": true
+          },
+          "body": {
+            "contentType": null,
+            "body": null
+          }
         },
         {
           "v": "1",
@@ -102,14 +301,28 @@
           "method": "GET",
           "endpoint": "<<baseUrl>>/api/events",
           "params": [
-            { "key": "city", "value": "lagos", "active": true },
-            { "key": "sort", "value": "price", "active": true }
+            {
+              "key": "city",
+              "value": "lagos",
+              "active": true
+            },
+            {
+              "key": "sort",
+              "value": "price",
+              "active": true
+            }
           ],
           "headers": [],
           "preRequestScript": "",
           "testScript": "",
-          "auth": { "authType": "none", "authActive": true },
-          "body": { "contentType": null, "body": null }
+          "auth": {
+            "authType": "none",
+            "authActive": true
+          },
+          "body": {
+            "contentType": null,
+            "body": null
+          }
         },
         {
           "v": "1",
@@ -120,8 +333,14 @@
           "headers": [],
           "preRequestScript": "",
           "testScript": "",
-          "auth": { "authType": "none", "authActive": true },
-          "body": { "contentType": null, "body": null }
+          "auth": {
+            "authType": "none",
+            "authActive": true
+          },
+          "body": {
+            "contentType": null,
+            "body": null
+          }
         },
         {
           "v": "1",
@@ -130,12 +349,23 @@
           "endpoint": "<<baseUrl>>/api/bookings",
           "params": [],
           "headers": [
-            { "key": "content-type", "value": "application/json", "active": true },
-            { "key": "x-user-id", "value": "<<attendeeId>>", "active": true }
+            {
+              "key": "content-type",
+              "value": "application/json",
+              "active": true
+            },
+            {
+              "key": "Authorization",
+              "value": "Bearer <<attendeeToken>>",
+              "active": true
+            }
           ],
           "preRequestScript": "",
           "testScript": "pw.test(\"Created booking\", () => { pw.expect(pw.response.status).toBe(201); });\npw.env.set(\"reference\", pw.response.body.reference);\n",
-          "auth": { "authType": "none", "authActive": true },
+          "auth": {
+            "authType": "none",
+            "authActive": true
+          },
           "body": {
             "contentType": "application/json",
             "body": "{\n  \"tierId\": \"<<tierId>>\",\n  \"quantity\": 2\n}"
@@ -148,12 +378,22 @@
           "endpoint": "<<baseUrl>>/api/bookings/<<reference>>",
           "params": [],
           "headers": [
-            { "key": "x-user-id", "value": "<<attendeeId>>", "active": true }
+            {
+              "key": "Authorization",
+              "value": "Bearer <<attendeeToken>>",
+              "active": true
+            }
           ],
           "preRequestScript": "",
           "testScript": "",
-          "auth": { "authType": "none", "authActive": true },
-          "body": { "contentType": null, "body": null }
+          "auth": {
+            "authType": "none",
+            "authActive": true
+          },
+          "body": {
+            "contentType": null,
+            "body": null
+          }
         },
         {
           "v": "1",
@@ -162,12 +402,23 @@
           "endpoint": "<<baseUrl>>/api/bookings/<<reference>>/pay",
           "params": [],
           "headers": [
-            { "key": "content-type", "value": "application/json", "active": true },
-            { "key": "x-user-id", "value": "<<attendeeId>>", "active": true }
+            {
+              "key": "content-type",
+              "value": "application/json",
+              "active": true
+            },
+            {
+              "key": "Authorization",
+              "value": "Bearer <<attendeeToken>>",
+              "active": true
+            }
           ],
           "preRequestScript": "",
           "testScript": "",
-          "auth": { "authType": "none", "authActive": true },
+          "auth": {
+            "authType": "none",
+            "authActive": true
+          },
           "body": {
             "contentType": "application/json",
             "body": "{\n  \"paymentToken\": \"tok_success\"\n}"
@@ -180,12 +431,23 @@
           "endpoint": "<<baseUrl>>/api/bookings/<<reference>>/pay",
           "params": [],
           "headers": [
-            { "key": "content-type", "value": "application/json", "active": true },
-            { "key": "x-user-id", "value": "<<attendeeId>>", "active": true }
+            {
+              "key": "content-type",
+              "value": "application/json",
+              "active": true
+            },
+            {
+              "key": "Authorization",
+              "value": "Bearer <<attendeeToken>>",
+              "active": true
+            }
           ],
           "preRequestScript": "",
           "testScript": "",
-          "auth": { "authType": "none", "authActive": true },
+          "auth": {
+            "authType": "none",
+            "authActive": true
+          },
           "body": {
             "contentType": "application/json",
             "body": "{\n  \"paymentToken\": \"tok_declined\"\n}"
@@ -198,12 +460,22 @@
           "endpoint": "<<baseUrl>>/api/bookings/<<cancelReference>>/cancel",
           "params": [],
           "headers": [
-            { "key": "x-user-id", "value": "<<attendeeId>>", "active": true }
+            {
+              "key": "Authorization",
+              "value": "Bearer <<attendeeToken>>",
+              "active": true
+            }
           ],
           "preRequestScript": "",
           "testScript": "",
-          "auth": { "authType": "none", "authActive": true },
-          "body": { "contentType": null, "body": null }
+          "auth": {
+            "authType": "none",
+            "authActive": true
+          },
+          "body": {
+            "contentType": null,
+            "body": null
+          }
         }
       ]
     },
@@ -215,105 +487,57 @@
     },
     {
       "v": 2,
-      "name": "Build 7 — Planned authentication",
+      "name": "Build 8 — Live refunds, waitlist, and expiry",
       "folders": [],
       "requests": [
         {
           "v": "1",
-          "name": "Sign up (planned)",
-          "method": "POST",
-          "endpoint": "<<baseUrl>>/api/auth/signup",
-          "params": [],
-          "headers": [
-            { "key": "content-type", "value": "application/json", "active": true }
-          ],
-          "preRequestScript": "",
-          "testScript": "",
-          "auth": { "authType": "none", "authActive": true },
-          "body": {
-            "contentType": "application/json",
-            "body": "{\n  \"email\": \"attendee@example.test\",\n  \"password\": \"example-password-8\",\n  \"role\": \"attendee\"\n}"
-          }
-        },
-        {
-          "v": "1",
-          "name": "Log in (planned)",
-          "method": "POST",
-          "endpoint": "<<baseUrl>>/api/auth/login",
-          "params": [],
-          "headers": [
-            { "key": "content-type", "value": "application/json", "active": true }
-          ],
-          "preRequestScript": "",
-          "testScript": "pw.env.set(\"accessToken\", pw.response.body.token);\n",
-          "auth": { "authType": "none", "authActive": true },
-          "body": {
-            "contentType": "application/json",
-            "body": "{\n  \"email\": \"attendee@example.test\",\n  \"password\": \"example-password-8\"\n}"
-          }
-        },
-        {
-          "v": "1",
-          "name": "Get current user (planned)",
-          "method": "GET",
-          "endpoint": "<<baseUrl>>/api/auth/me",
-          "params": [],
-          "headers": [
-            { "key": "Authorization", "value": "Bearer <<accessToken>>", "active": true }
-          ],
-          "preRequestScript": "",
-          "testScript": "",
-          "auth": { "authType": "none", "authActive": true },
-          "body": { "contentType": null, "body": null }
-        },
-        {
-          "v": "1",
-          "name": "List my bookings (planned)",
-          "method": "GET",
-          "endpoint": "<<baseUrl>>/api/bookings",
-          "params": [],
-          "headers": [
-            { "key": "Authorization", "value": "Bearer <<attendeeToken>>", "active": true }
-          ],
-          "preRequestScript": "",
-          "testScript": "",
-          "auth": { "authType": "none", "authActive": true },
-          "body": { "contentType": null, "body": null }
-        }
-      ]
-    },
-    {
-      "v": 2,
-      "name": "Build 8 — Planned refunds and waitlist",
-      "folders": [],
-      "requests": [
-        {
-          "v": "1",
-          "name": "Preview refund (proposed)",
+          "name": "Preview refund",
           "method": "GET",
           "endpoint": "<<baseUrl>>/api/bookings/<<reference>>/refund-quote",
           "params": [],
           "headers": [
-            { "key": "Authorization", "value": "Bearer <<attendeeToken>>", "active": true }
+            {
+              "key": "Authorization",
+              "value": "Bearer <<attendeeToken>>",
+              "active": true
+            }
           ],
           "preRequestScript": "",
           "testScript": "",
-          "auth": { "authType": "none", "authActive": true },
-          "body": { "contentType": null, "body": null }
+          "auth": {
+            "authType": "none",
+            "authActive": true
+          },
+          "body": {
+            "contentType": null,
+            "body": null
+          }
         },
         {
           "v": "1",
-          "name": "Join waitlist (proposed)",
+          "name": "Join waitlist",
           "method": "POST",
           "endpoint": "<<baseUrl>>/api/waitlist",
           "params": [],
           "headers": [
-            { "key": "Authorization", "value": "Bearer <<attendeeToken>>", "active": true },
-            { "key": "content-type", "value": "application/json", "active": true }
+            {
+              "key": "Authorization",
+              "value": "Bearer <<attendeeToken>>",
+              "active": true
+            },
+            {
+              "key": "content-type",
+              "value": "application/json",
+              "active": true
+            }
           ],
           "preRequestScript": "",
-          "testScript": "",
-          "auth": { "authType": "none", "authActive": true },
+          "testScript": "pw.env.set(\"offerId\", pw.response.body.id);\n",
+          "auth": {
+            "authType": "none",
+            "authActive": true
+          },
           "body": {
             "contentType": "application/json",
             "body": "{\n  \"tierId\": \"<<tierId>>\",\n  \"quantity\": 1\n}"
@@ -321,66 +545,136 @@
         },
         {
           "v": "1",
-          "name": "List my waitlist offers (proposed)",
+          "name": "List my waitlist offers",
           "method": "GET",
           "endpoint": "<<baseUrl>>/api/waitlist/offers",
           "params": [],
           "headers": [
-            { "key": "Authorization", "value": "Bearer <<attendeeToken>>", "active": true }
+            {
+              "key": "Authorization",
+              "value": "Bearer <<attendeeToken>>",
+              "active": true
+            }
           ],
           "preRequestScript": "",
           "testScript": "",
-          "auth": { "authType": "none", "authActive": true },
-          "body": { "contentType": null, "body": null }
+          "auth": {
+            "authType": "none",
+            "authActive": true
+          },
+          "body": {
+            "contentType": null,
+            "body": null
+          }
         },
         {
           "v": "1",
-          "name": "Accept waitlist offer (proposed)",
+          "name": "Accept waitlist offer",
           "method": "POST",
           "endpoint": "<<baseUrl>>/api/waitlist/offers/<<offerId>>/accept",
           "params": [],
           "headers": [
-            { "key": "Authorization", "value": "Bearer <<attendeeToken>>", "active": true }
+            {
+              "key": "Authorization",
+              "value": "Bearer <<attendeeToken>>",
+              "active": true
+            }
           ],
           "preRequestScript": "",
           "testScript": "",
-          "auth": { "authType": "none", "authActive": true },
-          "body": { "contentType": null, "body": null }
+          "auth": {
+            "authType": "none",
+            "authActive": true
+          },
+          "body": {
+            "contentType": null,
+            "body": null
+          }
         }
       ]
     },
     {
       "v": 2,
-      "name": "Build 9 — Planned ticket and check-in",
+      "name": "Build 9 — Live ticket and check-in",
       "folders": [],
       "requests": [
         {
           "v": "1",
-          "name": "Get signed ticket token (proposed)",
+          "name": "Assign staff to event",
+          "method": "POST",
+          "endpoint": "<<baseUrl>>/api/events/<<eventId>>/staff",
+          "params": [],
+          "headers": [
+            {
+              "key": "Authorization",
+              "value": "Bearer <<organizerToken>>",
+              "active": true
+            },
+            {
+              "key": "content-type",
+              "value": "application/json",
+              "active": true
+            }
+          ],
+          "preRequestScript": "",
+          "testScript": "",
+          "auth": {
+            "authType": "none",
+            "authActive": true
+          },
+          "body": {
+            "contentType": "application/json",
+            "body": "{\n  \"staffId\": \"<<staffId>>\"\n}"
+          }
+        },
+        {
+          "v": "1",
+          "name": "Get signed ticket token",
           "method": "GET",
           "endpoint": "<<baseUrl>>/api/bookings/<<reference>>/ticket",
           "params": [],
           "headers": [
-            { "key": "Authorization", "value": "Bearer <<attendeeToken>>", "active": true }
+            {
+              "key": "Authorization",
+              "value": "Bearer <<attendeeToken>>",
+              "active": true
+            }
           ],
           "preRequestScript": "",
           "testScript": "pw.env.set(\"ticketToken\", pw.response.body.ticketToken);\n",
-          "auth": { "authType": "none", "authActive": true },
-          "body": { "contentType": null, "body": null }
+          "auth": {
+            "authType": "none",
+            "authActive": true
+          },
+          "body": {
+            "contentType": null,
+            "body": null
+          }
         },
         {
           "v": "1",
-          "name": "Check in ticket (proposed)",
+          "name": "Check in ticket",
           "method": "POST",
           "endpoint": "<<baseUrl>>/api/checkin",
           "params": [],
           "headers": [
-            { "key": "Authorization", "value": "Bearer <<staffToken>>", "active": true },
-            { "key": "content-type", "value": "application/json", "active": true }
+            {
+              "key": "Authorization",
+              "value": "Bearer <<staffToken>>",
+              "active": true
+            },
+            {
+              "key": "content-type",
+              "value": "application/json",
+              "active": true
+            }
           ],
           "preRequestScript": "",
           "testScript": "",
-          "auth": { "authType": "none", "authActive": true },
+          "auth": {
+            "authType": "none",
+            "authActive": true
+          },
           "body": {
             "contentType": "application/json",
             "body": "{\n  \"eventId\": \"<<eventId>>\",\n  \"ticketToken\": \"<<ticketToken>>\"\n}"

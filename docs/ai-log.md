@@ -124,3 +124,38 @@ and `Map.get`.
   second run. Removing the conditional capacity predicate made
   `test/oversell.test.js` fail as expected; the atomic predicate was restored
   before the final test run.
+
+## Build 6
+
+### Prompt 1: Build the mock-data frontend without frameworks
+
+- **What I asked:** Clean up unrelated files left from an earlier upload,
+  restore the capstone `package.json`, and build the Build 6 frontend
+  (`index.html`, `event.html`, `ui.js`, `mockData.js`, `api.js`, page scripts,
+  and CSS) with whole-cent Naira formatting, quantity bounds, sold-out
+  handling, a checkout countdown, and retryable mock card payment.
+- **What came back:** Added the browser ES modules, safe `el()` DOM builder
+  using `textContent`, mock event/booking store, filter/sort browsing page,
+  event detail page with countdown and card retry, and `test/build6.test.js`.
+- **What was wrong (or "nothing"):** The initial `index.html` draft dropped the
+  `/docs` navigation link checked by `test/httpApp.test.js`, and max-price
+  filtering needed explicit Naira-to-kobo integer rounding so decimals cannot
+  leak into `maxPriceCents`. Both were fixed before merging.
+- **Verification:** `npm test` passed all tests including `test/build6.test.js`
+  and `test/httpApp.test.js`.
+
+## Builds 7–9
+
+- **What I built:** Added the live signup/login API, role-based bearer
+  authentication, private bookings, refund previews and cancellations,
+  FIFO waitlist offers, hold/offer expiry, signed QR tickets, assigned-staff
+  check-in, security headers, rate limits, CI, and connected browser pages.
+- **What needed correction:** The first ticket-token size exceeded the initial
+  QR matrix capacity; the encoder was upgraded to a larger matrix. Check-in
+  was also tightened so staff must be assigned by the event organizer.
+- **Verification:** The full `npm test` suite covers auth, refund boundaries,
+  waitlist rollover, hold expiry, ticket token contents, and concurrent SQLite
+  check-in. Browser verification exercised organizer signup/event publication
+  and attendee signup/booking/payment/ticket display. OpenAPI and Hoppscotch
+  imports were regenerated for the implemented routes.
+

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>My tickets — Event Ticketing</title>
+    <link rel="stylesheet" href="/css/styles.css">
+  </head>
+  <body>
+    <header class="topbar"><div class="topbar-inner">
+      <a class="brand" href="/">Event Ticketing</a>
+      <nav class="nav-links" aria-label="Main navigation"><a href="/">Browse Events</a><a href="/login.html">Account</a></nav>
+    </div></header>
+    <main class="container">
+      <h1>My tickets and waitlist</h1>
+      <div id="status-area" aria-live="polite"></div>
+      <section id="offers" class="event-grid" aria-label="Waitlist offers"></section>
+      <section id="tickets" class="event-grid" aria-label="Bookings"></section>
+    </main>
+    <script type="module" src="/js/pages/tickets.js"></script>
+  </body>
+</html>

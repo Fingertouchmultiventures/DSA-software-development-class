@@ -1,5 +1,8 @@
 # Build 4: Working REST API (in memory)
 
+Historical milestone brief: this describes the API at Build 4. Builds 6–9
+have since been implemented; see the current API guide and later Build notes.
+
 *Week 7 of the course. Starts from the finished state of Build 3.*
 
 **You deliver:** an API that works end to end with data held in memory: create events and tiers, publish, search, book, pay with a mock payment, and cancel an unpaid booking.

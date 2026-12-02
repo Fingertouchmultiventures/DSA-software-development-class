@@ -11,5 +11,9 @@ export function createMockPaymentGateway() {
       requireWholeNumber(amountCents, 'amountCents', 0);
       return { success: paymentToken !== 'tok_declined' };
     },
+    async refund({ amountCents }) {
+      requireWholeNumber(amountCents, 'amountCents', 0);
+      return { success: true };
+    },
   };
 }

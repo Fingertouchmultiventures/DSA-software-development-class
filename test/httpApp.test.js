@@ -29,6 +29,7 @@ async function request(pathname, { method = 'GET', headers = {}, body } = {}) {
   return {
     status: response.status,
     contentType: response.headers.get('content-type'),
+    headers: response.headers,
     body: await response.text(),
   };
 }
@@ -48,6 +49,9 @@ describe('HTTP application', () => {
     assert.equal(response.status, 200);
     assert.match(response.contentType, /application\/json/);
     assert.deepEqual(JSON.parse(response.body), { status: 'ok' });
+    assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(response.headers.get('referrer-policy'), 'no-referrer');
+    assert.match(response.headers.get('content-security-policy'), /script-src 'self'/);
   });
 
   it('returns the static page from public', async () => {

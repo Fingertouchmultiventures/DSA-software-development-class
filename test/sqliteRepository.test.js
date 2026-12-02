@@ -81,13 +81,27 @@ describe('SQLite repository', () => {
     const databasePath = join(directory, 'ticketing.db');
     let server;
     try {
-      server = startServer(0, { databasePath });
+      server = startServer(0, {
+        databasePath,
+        authSecret: 'test-auth-secret-0123456789-abcdefghijk',
+        ticketSecret: 'test-ticket-secret-0123456789-abcdefghijk',
+      });
       const firstUrl = await listen(server);
+      const signupResponse = await fetch(`${firstUrl}/api/auth/signup`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          email: 'organizer@example.test',
+          password: 'test-password-123',
+          role: 'organizer',
+        }),
+      });
+      const { token } = await signupResponse.json();
       const createdResponse = await fetch(`${firstUrl}/api/events`, {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
-          'x-user-id': 'organizer-1',
+          authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
           title: 'Persistent Event',
@@ -102,7 +116,7 @@ describe('SQLite repository', () => {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
-          'x-user-id': 'organizer-1',
+          authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({ name: 'General', priceCents: 1000, capacity: 3 }),
       });
@@ -110,10 +124,14 @@ describe('SQLite repository', () => {
       await close(server);
       server = undefined;
 
-      server = startServer(0, { databasePath });
+      server = startServer(0, {
+        databasePath,
+        authSecret: 'test-auth-secret-0123456789-abcdefghijk',
+        ticketSecret: 'test-ticket-secret-0123456789-abcdefghijk',
+      });
       const secondUrl = await listen(server);
       const response = await fetch(`${secondUrl}/api/events/${created.id}`, {
-        headers: { 'x-user-id': 'organizer-1' },
+        headers: { authorization: `Bearer ${token}` },
       });
       const persistedEvent = await response.json();
       assert.equal(response.status, 200);

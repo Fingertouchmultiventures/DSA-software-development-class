@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Account — Event Ticketing</title>
+    <link rel="stylesheet" href="/css/styles.css">
+  </head>
+  <body>
+    <header class="topbar"><div class="topbar-inner">
+      <a class="brand" href="/">Event Ticketing</a>
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="/">Browse Events</a><a href="/tickets.html">My tickets</a><a href="/organizer.html">Organizer</a>
+      </nav>
+    </div></header>
+    <main class="container">
+      <h1>Account</h1>
+      <div id="status-area" aria-live="polite"></div>
+      <section class="panel">
+        <form id="account-form" class="form-grid">
+          <div class="field"><label for="email">Email</label><input id="email" name="email" type="email" autocomplete="email" required></div>
+          <div class="field"><label for="password">Password (at least 8 characters)</label><input id="password" name="password" type="password" minlength="8" autocomplete="current-password" required></div>
+          <div class="field hidden" id="role-field"><label for="role">Account role</label>
+            <select id="role" name="role"><option value="attendee">Attendee</option><option value="organizer">Organizer</option><option value="staff">Staff</option></select>
+          </div>
+          <div class="actions">
+            <button type="submit" id="submit-account">Log in</button>
+            <button type="button" class="secondary" id="toggle-mode">Create account</button>
+          </div>
+        </form>
+      </section>
+    </main>
+    <script type="module" src="/js/pages/login.js"></script>
+  </body>
+</html>

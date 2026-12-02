@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Organizer dashboard — Event Ticketing</title>
+    <link rel="stylesheet" href="/css/styles.css">
+  </head>
+  <body>
+    <header class="topbar"><div class="topbar-inner">
+      <a class="brand" href="/">Event Ticketing</a>
+      <nav class="nav-links" aria-label="Main navigation"><a href="/">Browse Events</a><a href="/login.html">Account</a></nav>
+    </div></header>
+    <main class="container">
+      <h1>Organizer dashboard</h1>
+      <div id="status-area" aria-live="polite"></div>
+      <section class="panel">
+        <form id="event-form" class="form-grid">
+          <div class="field"><label for="title">Event title</label><input id="title" name="title" required></div>
+          <div class="field"><label for="city">City</label><input id="city" name="city" required></div>
+          <div class="field"><label for="venue">Venue</label><input id="venue" name="venue"></div>
+          <div class="field"><label for="startsAt">Start date and time</label><input id="startsAt" name="startsAt" type="datetime-local" required></div>
+          <div class="field"><label for="tierName">Ticket tier</label><input id="tierName" name="tierName" value="General" required></div>
+          <div class="field"><label for="price">Price (kobo/cents)</label><input id="price" name="priceCents" type="number" min="0" step="1" required></div>
+          <div class="field"><label for="capacity">Capacity</label><input id="capacity" name="capacity" type="number" min="1" step="1" required></div>
+          <div class="field"><label for="staffId">Staff account ID (optional)</label><input id="staffId" name="staffId" autocomplete="off"></div>
+          <button type="submit" id="create-event">Create and publish event</button>
+        </form>
+      </section>
+    </main>
+    <script type="module" src="/js/pages/organizer.js"></script>
+  </body>
+</html>

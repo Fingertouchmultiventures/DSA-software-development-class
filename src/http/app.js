@@ -13,12 +13,22 @@ import { createMemoryRepository } from '../repositories/memory.js';
 import { createBookingService } from '../services/bookingService.js';
 import { createEventService } from '../services/eventService.js';
 import { createMockPaymentGateway } from '../lib/mockPaymentGateway.js';
+import { verifyToken } from '../lib/token.js';
+import { createRateLimiter } from '../lib/rateLimit.js';
+import { createAuthService } from '../services/authService.js';
+import { createWaitlistService } from '../services/waitlistService.js';
+import { createCheckinService } from '../services/checkinService.js';
 import { Router } from './router.js';
 import { registerApiRoutes } from './routes.js';
 
 const DEFAULT_PUBLIC_DIR = fileURLToPath(new URL('../../public/', import.meta.url));
 const OPENAPI_SPEC_PATH = fileURLToPath(new URL('../../docs/openapi.json', import.meta.url));
 const MAX_BODY_BYTES = 1_000_000;
+const SECURITY_HEADERS = {
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'no-referrer',
+  'content-security-policy': "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
+};
 const CONTENT_TYPES = new Map([
   ['.css', 'text/css; charset=utf-8'],
   ['.html', 'text/html; charset=utf-8'],
@@ -42,7 +52,7 @@ function sendJson(response, status, value, method) {
   response.writeHead(status, {
     'content-type': 'application/json; charset=utf-8',
     'content-length': body.length,
-    'x-content-type-options': 'nosniff',
+    ...SECURITY_HEADERS,
   });
   response.end(method === 'HEAD' ? undefined : body);
 }
@@ -128,7 +138,7 @@ async function serveStatic(request, response, pathname, publicDir) {
   response.writeHead(200, {
     'content-type': CONTENT_TYPES.get(extname(filePath).toLowerCase()) ?? 'application/octet-stream',
     'content-length': content.length,
-    'x-content-type-options': 'nosniff',
+    ...SECURITY_HEADERS,
   });
   response.end(request.method === 'HEAD' ? undefined : content);
 }
@@ -157,6 +167,15 @@ function sendError(request, response, error) {
     ['SOLD_OUT', 409],
     ['INVALID_STATE', 409],
     ['INVALID_TRANSITION', 409],
+    ['EMAIL_TAKEN', 409],
+    ['INVALID_CREDENTIALS', 401],
+    ['BOOKING_EXPIRED', 409],
+    ['EVENT_STARTED', 409],
+    ['NOT_SOLD_OUT', 409],
+    ['ALREADY_ON_WAITLIST', 409],
+    ['OFFER_EXPIRED', 409],
+    ['INVALID_TICKET', 400],
+    ['DUPLICATE_CHECKIN', 409],
   ]);
   const status = error instanceof HttpError
     ? error.status
@@ -174,10 +193,21 @@ export function createApp({
   publicDir = DEFAULT_PUBLIC_DIR,
   repository = createMemoryRepository(),
   paymentGateway = createMockPaymentGateway(),
+  authSecret = process.env.AUTH_TOKEN_SECRET,
+  ticketSecret = process.env.TICKET_TOKEN_SECRET,
+  now = () => Date.now(),
 } = {}) {
   const router = new Router();
   const eventService = createEventService(repository);
-  const bookingService = createBookingService(repository, paymentGateway);
+  const waitlistService = createWaitlistService({ repository, now });
+  const bookingService = createBookingService(repository, paymentGateway, {
+    now: () => new Date(now()),
+    waitlistService,
+  });
+  const authService = createAuthService({ repository, secret: authSecret, now });
+  const checkinService = createCheckinService({ repository, secret: ticketSecret, now });
+  const loginAllowed = createRateLimiter({ limit: 10, windowMs: 60_000, now });
+  const checkinAllowed = createRateLimiter({ limit: 30, windowMs: 60_000, now });
   router.add('GET', '/health', ({ response, request }) => {
     sendJson(response, 200, { status: 'ok' }, request.method);
   });
@@ -185,12 +215,31 @@ export function createApp({
     const specification = JSON.parse(await readFile(OPENAPI_SPEC_PATH, 'utf8'));
     sendJson(response, 200, specification, request.method);
   });
-  registerApiRoutes(router, { eventService, bookingService });
+  registerApiRoutes(router, { eventService, bookingService, authService, waitlistService, checkinService });
 
   return async function app(request, response) {
     try {
       const url = requestUrl(request);
       const body = await readJsonBody(request);
+      const clientIp = request.socket.remoteAddress ?? 'unknown';
+      if (url.pathname === '/api/auth/login' && !loginAllowed(clientIp)) {
+        throw new HttpError(429, 'RATE_LIMITED', 'Too many login attempts. Try again later.');
+      }
+      if (url.pathname === '/api/checkin' && !checkinAllowed(clientIp)) {
+        throw new HttpError(429, 'RATE_LIMITED', 'Too many check-in attempts. Try again later.');
+      }
+      const authorization = request.headers.authorization;
+      if (authorization !== undefined) {
+        const tokenMatch = /^Bearer ([^\s]+)$/.exec(authorization);
+        if (!tokenMatch || typeof authSecret !== 'string') {
+          throw new DomainError('UNAUTHENTICATED', 'Bearer token is invalid');
+        }
+        try {
+          request.user = verifyToken(tokenMatch[1], authSecret, { now: now() });
+        } catch {
+          throw new DomainError('UNAUTHENTICATED', 'Bearer token is invalid or expired');
+        }
+      }
       const match = router.match(request.method, url.pathname);
 
       if (match) {

@@ -5,9 +5,14 @@ import { createApp } from '../src/http/app.js';
 
 let server;
 let baseUrl;
+const authSecret = 'test-auth-secret-0123456789-abcdefghijk';
+const tokens = new Map();
 
 before(async () => {
-  server = createServer(createApp());
+  server = createServer(createApp({
+    authSecret,
+    ticketSecret: 'test-ticket-secret-0123456789-abcdefghijk',
+  }));
   await new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(0, '127.0.0.1', resolve);
@@ -25,7 +30,22 @@ after(async () => {
 
 async function request(path, { method = 'GET', userId, body } = {}) {
   const headers = {};
-  if (userId) headers['x-user-id'] = userId;
+  if (userId) {
+    let token = tokens.get(userId);
+    if (!token) {
+      const role = userId.startsWith('organizer') ? 'organizer' : userId.startsWith('staff') ? 'staff' : 'attendee';
+      const signupResponse = await fetch(`${baseUrl}/api/auth/signup`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email: `${userId}@example.test`, password: 'test-password-123', role }),
+      });
+      const signup = await signupResponse.json();
+      assert.equal(signupResponse.status, 201);
+      token = signup.token;
+      tokens.set(userId, token);
+    }
+    headers.authorization = `Bearer ${token}`;
+  }
   if (body !== undefined) headers['content-type'] = 'application/json';
   const response = await fetch(`${baseUrl}${path}`, {
     method,
@@ -39,6 +59,47 @@ async function request(path, { method = 'GET', userId, body } = {}) {
 }
 
 describe('Build 4 REST API', () => {
+  it('creates accounts without exposing passwords and enforces roles and bearer tokens', async () => {
+    const signupResponse = await fetch(`${baseUrl}/api/auth/signup`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        email: 'role-check@example.test',
+        password: 'strong-test-password',
+        role: 'attendee',
+      }),
+    });
+    const signup = await signupResponse.json();
+    assert.equal(signupResponse.status, 201);
+    assert.equal(Object.hasOwn(signup, 'password'), false);
+    assert.equal(Object.hasOwn(signup.user, 'password_hash'), false);
+
+    const badLogin = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: 'role-check@example.test', password: 'wrong-password' }),
+    });
+    const badLoginBody = await badLogin.json();
+    assert.equal(badLogin.status, 401);
+    assert.equal(badLoginBody.error.code, 'INVALID_CREDENTIALS');
+
+    const forged = await fetch(`${baseUrl}/api/auth/me`, {
+      headers: { authorization: `Bearer ${signup.token.slice(0, -1)}x` },
+    });
+    assert.equal(forged.status, 401);
+
+    const forbidden = await fetch(`${baseUrl}/api/events`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${signup.token}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ title: 'Denied', city: 'Lagos', startsAt: '2027-01-01T10:00:00Z' }),
+    });
+    assert.equal(forbidden.status, 403);
+    assert.equal((await forbidden.json()).error.code, 'FORBIDDEN');
+  });
+
   it('creates, publishes, searches, and returns event details', async () => {
     const created = await request('/api/events', {
       method: 'POST',
@@ -52,7 +113,7 @@ describe('Build 4 REST API', () => {
     });
     assert.equal(created.status, 201);
     assert.equal(created.body.status, 'draft');
-    assert.equal(created.body.organizerId, 'organizer-1');
+    assert.ok(created.body.organizerId);
 
     const tier = await request(`/api/events/${created.body.id}/tiers`, {
       method: 'POST',
@@ -141,8 +202,8 @@ describe('Build 4 REST API', () => {
       userId: 'attendee-2',
       body: { paymentToken: 'tok_success' },
     });
-    assert.equal(stranger.status, 403);
-    assert.equal(stranger.body.error.code, 'FORBIDDEN');
+    assert.equal(stranger.status, 404);
+    assert.equal(stranger.body.error.code, 'NOT_FOUND');
   });
 
   it('cancels pending bookings and rejects missing identity or invalid input', async () => {
@@ -192,6 +253,6 @@ describe('Build 4 REST API', () => {
       userId: 'attendee-3',
     });
     assert.equal(secondCancel.status, 409);
-    assert.equal(secondCancel.body.error.code, 'INVALID_STATE');
+    assert.equal(secondCancel.body.error.code, 'INVALID_TRANSITION');
   });
 });
